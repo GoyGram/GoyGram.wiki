@@ -1,5 +1,9 @@
 # Welcome to GoyGram! 🚀
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/sepiol026-wq/GoyGram/refs/heads/main/GoyGram.png" alt="GoyGram Logo" width="650">
+</p>
+
 GoyGram is a next-generation, unified Telegram framework written in **Python**, powered by a blazing-fast cryptography core written in **Rust**. 
 
 Whether you want to write a simple Telegram Bot, create a powerful Userbot, or run a massive farm of accounts, GoyGram makes it ridiculously easy. 
