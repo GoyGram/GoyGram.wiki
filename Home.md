@@ -6,7 +6,7 @@ Welcome to the **GoyGram** wiki — the complete reference for the ultimate spli
 
 ## What This Wiki Covers
 
-Every single line of GoyGram is documented here. Not auto-generated fluff — this is reverse-engineered from the actual source, verified against runtime behavior, and written in the same voice as the code itself. No hand-waving, no "trust me bro." Just what the bits actually do.
+Every single line of GoyGram is documented here. No hand-waving, no "trust me bro." Just what the bits actually do.
 
 ### What You'll Find Here
 
