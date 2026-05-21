@@ -1,95 +1,48 @@
-# Welcome to GoyGram! 🚀
+Welcome to the **GoyGram** wiki — the complete reference for the ultimate split-brain Telegram framework.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/sepiol026-wq/GoyGram/refs/heads/main/GoyGram.png" alt="GoyGram Logo" width="650">
 </p>
 
-GoyGram is a next-generation, unified Telegram framework written in **Python**, powered by a blazing-fast cryptography core written in **Rust**. 
+## What This Wiki Covers
 
-Whether you want to write a simple Telegram Bot, create a powerful Userbot, or run a massive farm of accounts, GoyGram makes it ridiculously easy. 
+Every single line of GoyGram is documented here. Not auto-generated fluff — this is reverse-engineered from the actual source, verified against runtime behavior, and written in the same voice as the code itself. No hand-waving, no "trust me bro." Just what the bits actually do.
 
-### ✨ Why choose GoyGram?
-* **Two-in-One:** Supports both the standard Telegram Bot API (via tokens) and low-level MTProto (via API ID/Hash for userbots).
-* **Stupidly Fast:** All heavy cryptography (AES-IGE, Diffie-Hellman) is handled by our custom Rust extension (`goygram_ext`).
-* **Dynamic Routing:** Bypass DPI and censorship automatically with built-in SOCKS5/HTTP proxy support and dynamic DC routing.
-* **Farm-Ready:** Native multi-session management. Run hundreds of accounts in the same folder using `.vault` files without session collisions.
-* **Smart Handlers:** Clean, decorator-based event dispatching (`@app.on_msg()`, `@app.on_cmd()`).
+### What You'll Find Here
 
----
+- **Core Architecture** — How the split-brain Python+Rust design actually works under the hood. Event bus topology, dispatcher pipeline, and the dynamic method resolution system that lets you call `app.sendDocument(...)` without it being a hardcoded method.
+- **Networking Deep-Dive** — Both Bot API (HTTP long-polling via aiohttp) and MTProto (raw TCP socket with full DH key exchange, AES-IGE encryption, and RSA public-key verification). Every packet format, every encryption step.
+- **Authentication & Security** — The complete session vault system (AES-256-GCM with PBKDF2 key derivation from machine-id), interactive login flows (phone number + QR code), 2FA/SRP password handling, third-party `.session` migration with secure zeroization, and the `GOYGRAM_VAULT_KEY` override mechanism.
+- **Full Client API Reference** — Every public method, every event type (`MsgObj`, `CbObj`, `PollObj`, `MemberObj`), the filter system with boolean composition, command routing, and keyboard builders.
+- **Internals & Tooling** — The TL codec that builds MTProto TL-serialized bytes by hand, the RSA key registry with all 8 Telegram public keys, the code generation tools that scrape Telegram's Bot API docs and TL schema, and the `maturin`-based Rust extension build pipeline.
+- **Advanced Patterns** — Multi-session farming, dual-transport routing, proxy tunneling (SOCKS5 + HTTP CONNECT), dynamic DC migration on `PHONE_MIGRATE` errors, and the QR code login token lifecycle.
 
-## ⚡ Quickstart: Your First Bot
+## Quick Navigation
 
-GoyGram hides all the complex network and cryptographic logic under the hood. Let's write some code!
+- **Just getting started?** → [Quick Start: Bot API](Quick-Start-Bot-API) or [Quick Start: MTProto Userbot](Quick-Start-MTProto-Userbot)
+- **Want to understand the architecture?** → [Architecture Overview](Architecture-Overview) → [Split-Brain Design](Split-Brain-Design)
+- **Digging into networking?** → [Bot API Transport](Bot-API-Transport) or [MTProto Transport](MTProto-Transport)
+- **Auth deep-dive?** → [Session Vault (AES-256-GCM)](Session-Vault-AES-256-GCM) → [Interactive Auth Flow](Interactive-Auth-Flow)
+- **API reference?** → [Client Full Reference](Client-Full-Reference) → [MTProto Actions Reference](MTProto-Actions-Reference)
 
-### 1. Installation
-
-Install GoyGram via pip (requires Python 3.11+):
-
-```bash
-pip install goygram
-```
-
-### 2. Classic Telegram Bot (Bot API)
-
-If you have a bot token from [@BotFather](https://t.me/BotFather), you can start a bot in 5 lines of code:
+## Project Snapshot
 
 ```python
-import asyncio
+# Split-brain in action — one runtime, two transports
 from goygram import GoyGram, filters
 
-# Initialize the app with your token
-app = GoyGram(bot_token="YOUR_BOT_TOKEN_HERE")
+app = GoyGram(
+    bot_token="123456:ABC_TOKEN",     # Bot API transport
+    api_id=123456,                     # MTProto transport
+    api_hash="abcdef0123456789",
+    session_name="my_account",
+)
 
-# Listen for text messages
 @app.on_msg(filt=filters.text)
 async def echo(msg):
-    # Reply directly using the message object
-    await msg.reply("Hello from GoyGram! 🤖")
-
-# Run the framework
-asyncio.run(app.run())
+    await msg.reply("Received on either transport. GoyGram handles routing.")
 ```
 
-### 3. Userbot (MTProto)
-
-A Userbot controls a real human Telegram account. You need an `API ID` and `API Hash` (get them from [my.telegram.org](https://my.telegram.org)). 
-
-GoyGram automatically handles the scary stuff (authorization, SMS codes, 2FA passwords, session saving) right in your terminal!
-
-```python
-import asyncio
-from goygram import GoyGram
-
-# Initialize with your API credentials
-app = GoyGram(api_id=123456, api_hash="your_api_hash_here")
-
-# Listen for a specific command
-@app.on_cmd("ping")
-async def ping(msg):
-    await msg.reply("Pong! My MTProto userbot is alive!")
-
-asyncio.run(app.run())
-```
-
-### 4. Farming (Multi-Session)
-
-Want to run multiple accounts from the same script? Just use the `session_name` parameter. GoyGram will securely isolate and save each session into its own `.vault` file.
-
-```python
-import asyncio
-from goygram import GoyGram
-
-# Create two isolated instances
-worker_1 = GoyGram(api_id=123456, api_hash="hash", session_name="acc_1")
-worker_2 = GoyGram(api_id=123456, api_hash="hash", session_name="acc_2")
-
-async def main():
-    # Run them simultaneously
-    await asyncio.gather(
-        worker_1.core.run(),
-        worker_2.core.run()
-    )
-
-asyncio.run(main())
-```
-*(Note: If GoyGram detects old `.session` files from Pyrogram or Telethon, it will automatically migrate them to `.vault` format!)*
+[![Python 3.14+](https://img.shields.io/badge/python-3.14+-blue.svg?style=for-the-badge&logo=python)](https://www.python.org)
+[![Rust Core](https://img.shields.io/badge/Rust_Core-Blazing_Fast-orange.svg?style=for-the-badge&logo=rust)](https://www.rust-lang.org/)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-red.svg?style=for-the-badge)](https://www.gnu.org/licenses/agpl-3.0)
