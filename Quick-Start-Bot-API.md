@@ -112,3 +112,124 @@ GOYGRAM_LOG=WARNING python bot.py  # quiet
 ```
 
 Levels: `DEBUG`, `INFO`, `WARNING`, `ERROR`.
+
+## Error Handling
+
+GoyGram raises standard Python exceptions — wrap API calls in try/except:
+
+```python
+@app.on_cmd("/admin")
+async def admin_cmd(msg):
+    try:
+        admins = await app.get_admins(msg.chat_id)
+        names = [a.get("user", {}).get("first_name", "?") for a in admins]
+        await msg.reply("Admins: " + ", ".join(names))
+    except Exception as e:
+        err = str(e)
+        if "403" in err:
+            await msg.reply("I don't have permission to see admins.")
+        else:
+            await msg.reply(f"Error: {err}")
+```
+
+## Media Groups
+
+Send multiple photos as an album:
+
+```python
+@app.on_cmd("/album")
+async def send_album(msg):
+    photos = [
+        {"type": "photo", "media": "https://example.com/photo1.jpg", "caption": "First"},
+        {"type": "photo", "media": "https://example.com/photo2.jpg"},
+    ]
+    await app.send_media_group(msg.chat_id, photos)
+```
+
+## File Upload from Disk
+
+```python
+@app.on_cmd("/upload")
+async def upload_file(msg):
+    # Send a local file — tuple format: (filename, bytes)
+    with open("/path/to/report.pdf", "rb") as f:
+        await app.send_doc(msg.chat_id, ("report.pdf", f.read()))
+```
+
+The tuple format `(filename, bytes)` is detected by `BotNet.has_file()` and sent as multipart form data. You can also pass raw `bytes` (auto-named) or a URL string.
+
+## Poll Handling
+
+```python
+@app.on_cmd("/poll")
+async def create_poll(msg):
+    await app.send_poll(
+        chat_id=msg.chat_id,
+        question="What's your favorite color?",
+        options=["Red", "Blue", "Green"],
+        is_anonymous=False
+    )
+
+@app.on_poll()
+async def poll_update(poll):
+    if poll.closed:
+        print(f"Poll '{poll.question}' is now closed")
+```
+
+## Forum Topic Messages
+
+Send messages to specific topics in forum supergroups:
+
+```python
+@app.on_cmd("/topic")
+async def topic_msg(msg):
+    # Send to topic 42 in forum supergroup -10012345678
+    await app.send_msg(-10012345678, "Hello topic!", topic_id=42)
+```
+
+## Reply Keyboard
+
+```python
+from goygram import ReplyKbd
+
+@app.on_cmd("/keyboard")
+async def show_keyboard(msg):
+    kbd = ReplyKbd(resize=True, once=True)
+    kbd.add_btn("Yes")
+    kbd.add_btn("No")
+    await msg.reply("Proceed?", kbd=kbd)
+```
+
+## Full Bot Example
+
+Here's a complete bot with commands, callbacks, files, and polls:
+
+```python
+import asyncio
+from goygram import GoyGram, InlineKbd, filters
+
+app = GoyGram(bot_token="123456:ABC_TOKEN")
+
+@app.on_cmd("/start")
+async def start(msg):
+    kbd = InlineKbd()
+    kbd.add_btn("📸 Photo", data="photo")
+    kbd.add_btn("📄 File", data="file")
+    await msg.reply("Welcome! Choose an option:", kbd=kbd)
+
+@app.on_cb()
+async def handle_cb(cb):
+    if cb.data == "photo":
+        await cb.answer("Sending photo...")
+        await app.send_photo(cb.chat_id, "https://picsum.photos/400/300",
+                             caption="Here's a random photo!")
+    elif cb.data == "file":
+        await cb.answer("Sending file...")
+        await app.send_doc(cb.chat_id, ("hello.txt", b"Hello from GoyGram!"))
+
+@app.on_msg(filt=filters.text)
+async def echo(msg):
+    await msg.reply(f"Echo: {msg.text}")
+
+asyncio.run(app.run())
+```

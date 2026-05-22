@@ -86,3 +86,104 @@ import inspect
 sig = inspect.signature(app.send_msg)
 print(sig)  # (chat_id, text, reply_to=None, kbd=None, ...)
 ```
+
+## Event Bus Monitoring
+
+The internal `asyncio.Queue` (`app.core.bus.q`) carries all events before they reach handlers. You can tap into it for debugging:
+
+```python
+# Monitor raw events flowing through the bus
+async def monitor_bus(app, duration=10):
+    start = asyncio.get_event_loop().time()
+    counts = {"msg": 0, "cb": 0, "poll": 0, "member": 0, "err": 0}
+    while asyncio.get_event_loop().time() - start < duration:
+        try:
+            pkt = await asyncio.wait_for(app.core.bus.fetch(), timeout=1.0)
+            kind = pkt.get("data", {}).get("kind", "unknown")
+            counts[kind] = counts.get(kind, 0) + 1
+        except asyncio.TimeoutError:
+            pass
+    print(f"Events in {duration}s: {counts}")
+
+# Run alongside your app:
+# asyncio.create_task(monitor_bus(app))
+```
+
+## Handler Profiling
+
+Wrap handlers to measure execution time:
+
+```python
+import time
+
+original = app.core.hook.copy()
+app.core.hook.clear()
+
+for fn in original:
+    async def profiled(msg, _fn=fn):
+        t0 = time.monotonic()
+        try:
+            return await _fn(msg)
+        finally:
+            elapsed = time.monotonic() - t0
+            if elapsed > 0.1:  # slow handler alert
+                print(f"SLOW: {_fn.__name__} took {elapsed:.3f}s")
+    app.core.hook.append(profiled)
+```
+
+## MTProto Connection State
+
+Inspect the low-level MTProto connection:
+
+```python
+mt = app.core.mt
+print(f"Connected: {mt.rd is not None and not mt.wr.is_closing()}")
+print(f"Auth ready: {mt.auth_ready.is_set()}")
+print(f"Auth key: {'present' if mt.auth_key else 'missing'} ({len(mt.auth_key) if mt.auth_key else 0} bytes)")
+print(f"Server salt: {mt.server_salt.hex() if mt.server_salt else 'none'}")
+print(f"Session ID: {mt.session_id.hex()}")
+print(f"Pending RPC: {len(mt.pending)}")
+print(f"Buffer size: {len(mt.buf)} bytes")
+print(f"Init done: {mt._init_done}")
+
+# List pending RPC calls
+for msg_id, (fut, obj) in mt.pending.items():
+    print(f"  msg_id={msg_id} act={obj.get('act')} done={fut.done()}")
+```
+
+## Type Checking with mypy
+
+GoyGram event objects use `__slots__` with type annotations. Run mypy to catch handler errors:
+
+```python
+# typed_bot.py
+from goygram import GoyGram
+from goygram.types.msg import MsgObj
+
+app = GoyGram(bot_token="...")
+
+@app.on_msg()
+async def handler(msg: MsgObj) -> None:
+    text: str = msg.text  # mypy knows msg.text is str
+    chat_id = msg.chat_id  # mypy knows this is int | str | None
+    await msg.reply(text)
+```
+
+```bash
+mypy typed_bot.py
+```
+
+## AST-Level Handler Inspection
+
+```python
+import ast, inspect
+
+src = inspect.getsource(handler)
+tree = ast.parse(src)
+
+# Find all msg.reply() calls
+for node in ast.walk(tree):
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+        if node.func.attr == 'reply':
+            print(f"Found reply() call at line {node.lineno}")
+```
