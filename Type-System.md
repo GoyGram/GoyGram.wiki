@@ -1,74 +1,129 @@
 # Type System
 
-GoyGram использует Python `__slots__` для zero-overhead хранения полей во всех ключевых объектах. Это исключает `__dict__` и экономит память при массовой обработке событий.
+GoyGram uses Python `__slots__` for zero-overhead field storage in all core event objects. This eliminates `__dict__`, saving memory during high-throughput event processing across both Bot API and MTProto transports.
 
-## Основные объекты
+## Core Event Objects
 
 ### MsgObj
 
-Представляет входящее сообщение из любого транспорта (Bot API / MTProto).
+Represents an incoming message from any transport (Bot API or MTProto).
 
 ```python
 class MsgObj:
     __slots__ = ("src", "raw", "app", "id", "chat_id", "from_id", "text", "is_me")
+
+    def __init__(self, src: str, raw: dict[str, Any], app: Any) -> None:
+        self.src = src
+        self.raw = raw
+        self.app = app
+        self.id = raw.get("msg_id")
+        self.chat_id = raw.get("chat_id")
+        self.from_id = raw.get("from_id")
+        self.text = str(raw.get("text", ""))
+        self.is_me = bool(raw.get("is_me", False))
 ```
 
-Поля:
-- `src` — источник: `"bot"` или `"mt"`
-- `raw` — сырой словарь от транспорта
-- `app` — ссылка на экземпляр `AppCore`
-- `id` / `msg_id` — ID сообщения
-- `chat_id`, `from_id` — идентификаторы чата и отправителя
-- `text` — текст сообщения (строка)
-- `is_me` — флаг собственного сообщения
+| Field | Source | Description |
+|-------|--------|-------------|
+| `src` | Transport | `"bot"` or `"mt"` |
+| `raw` | Raw packet | Original dict from the transport |
+| `app` | Runtime | Reference to `AppCore` instance |
+| `id` / `msg_id` | `raw["msg_id"]` | Message ID |
+| `chat_id` | `raw["chat_id"]` | Chat/peer ID |
+| `from_id` | `raw["from_id"]` | Sender ID |
+| `text` | `raw["text"]` | Message text (always a string) |
+| `is_me` | `raw["is_me"]` | Whether this is an outgoing message from the account itself |
 
-Методы: `reply()`, `delete()`, `net()`.
+Key methods: `reply()`, `delete()`, `net()`.
+
+`msg_id` is exposed as a property aliasing `id` for API compatibility.
 
 ### CbObj
 
-Callback Query от инлайн-кнопок.
+Callback Query events from inline keyboard buttons.
 
 ```python
 class CbObj:
     __slots__ = ("src", "raw", "app", "id", "chat_id", "from_id", "msg_id", "data", "text")
+
+    def __init__(self, src: str, raw: dict[str, Any], app: Any) -> None:
+        self.src = src
+        self.raw = raw
+        self.app = app
+        self.id = raw.get("query_id") or raw.get("id")
+        self.chat_id = raw.get("chat_id")
+        self.from_id = raw.get("from_id")
+        self.msg_id = raw.get("msg_id")
+        self.data = raw.get("data", "")
+        self.text = raw.get("text", "")
 ```
 
-Методы: `answer()` (вызывает `answerCallbackQuery`), `edit()` (редактирует сообщение).
+- `id` — query ID from `query_id` (Bot API) or `id` (generic)
+- `data` — `callback_data` from the inline button
+- `text` — message text or caption from the originating message
+
+Methods: `answer()` (calls `answerCallbackQuery`), `edit()` (edits the originating message).
 
 ### PollObj
 
-Опросы.
+Poll update events.
 
 ```python
 class PollObj:
     __slots__ = ("src", "raw", "app", "id", "question", "closed", "kind")
+
+    def __init__(self, src: str, raw: dict[str, Any], app: Any) -> None:
+        self.src = src
+        self.raw = raw
+        self.app = app
+        self.id = raw.get("poll_id") or raw.get("id")
+        self.question = raw.get("question", "")
+        self.closed = bool(raw.get("is_closed", False))
+        self.kind = raw.get("kind", "poll")
 ```
 
-- `id` — poll_id
-- `question` — текст вопроса
-- `closed` — `is_closed`
-- `kind` — `"poll"`
+- `id` — poll ID (`poll_id` from raw or `id` fallback)
+- `question` — poll question text
+- `closed` — `is_closed` flag
+- `kind` — always `"poll"`
 
 ### MemberObj
 
-Изменения статуса участника.
+Chat member status change events (`chat_member` / `my_chat_member`).
 
 ```python
 class MemberObj:
     __slots__ = ("src", "raw", "app", "chat_id", "from_id", "user_id", "old", "new", "kind")
+
+    def __init__(self, src: str, raw: dict[str, Any], app: Any) -> None:
+        self.src = src
+        self.raw = raw
+        self.app = app
+        self.chat_id = raw.get("chat_id")
+        self.from_id = raw.get("from_id")
+        self.user_id = raw.get("user_id")
+        self.old = raw.get("old_status")
+        self.new = raw.get("new_status")
+        self.kind = raw.get("kind", "member")
 ```
 
-- `old` — `old_status`
-- `new` — `new_status`
-- `kind` — `"member"` (chat_member / my_chat_member)
+- `old` / `new` — `old_status` / `new_status` from the normalized update
+- `kind` — always `"member"`
 
-## Типизированные Bot API типы
+## Typed Bot API Types
 
-Все Bot API типы генерируются из `tools/gen_botapi.py` и хранятся в `goygram/api/types.py`. Каждый тип использует `__slots__` и включает метод `to_dict()` для сериализации:
+All Bot API types are generated by `tools/gen_botapi.py` and stored in `goygram/api/types.py`. Every type uses `__slots__` and includes `to_dict()` for serialization:
 
 ```python
 class User:
     __slots__ = ('id', 'is_bot', 'first_name', 'username')
+
+    def __init__(self, id: int, is_bot: bool, first_name: str,
+                 username: str | None = None) -> None:
+        self.id = id
+        self.is_bot = is_bot
+        self.first_name = first_name
+        self.username = username
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -79,11 +134,13 @@ class User:
         }
 ```
 
-Доступные типы: `User`, `Chat`, `InlineKeyboardButton`, `InlineKeyboardMarkup`, `KeyboardButton`, `ReplyKeyboardMarkup`, `Message`.
+Available types: `User`, `Chat`, `InlineKeyboardButton`, `InlineKeyboardMarkup`, `KeyboardButton`, `ReplyKeyboardMarkup`, `Message`.
+
+Each type is a lightweight dataclass-like structure — no base class, no metaclass overhead, just typed `__slots__` and a `to_dict()` method.
 
 ## dump()
 
-Универсальная функция сериализации, рекурсивно обходит объекты и вызывает `.to_dict()`:
+The universal serialization helper that recursively traverses objects and calls `.to_dict()`:
 
 ```python
 def dump(v: Any) -> Any:
@@ -95,3 +152,5 @@ def dump(v: Any) -> Any:
         return {k: dump(x) for k, x in v.items() if x is not None}
     return v
 ```
+
+This is used internally before JSON serialization of all Bot API parameters. Dictionaries with `None` values have those keys stripped during dump to avoid sending `null` to the API.

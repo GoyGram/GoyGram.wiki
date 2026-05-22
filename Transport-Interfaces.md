@@ -1,64 +1,151 @@
 # Transport Interfaces
 
-GoyGram абстрагирует два транспорта через унифицированные интерфейсы: **BotNet** (Bot API) и **MTNet** (MTProto).
+GoyGram abstracts two Telegram communication protocols behind a unified interface: **BotNet** (Bot API HTTP long polling) and **MTNet** (MTProto TCP with AES-IGE encryption).
 
-## BotNet
+## Architecture
 
-Bot API транспорт — long polling через HTTP.
+```
+┌─────────────────────────────────────────┐
+│                AppCore                  │
+│  ┌──────────────────────────────────┐   │
+│  │  via() — transport selection     │   │
+│  │  send_msg() — unified send       │   │
+│  └──────────┬──────────┬────────────┘   │
+│             │          │                │
+│      ┌──────▼──┐  ┌───▼──────┐         │
+│      │ BotNet  │  │ MTNet   │          │
+│      │ (HTTP)  │  │ (TCP)   │          │
+│      └────┬────┘  └───┬─────┘          │
+│           │           │                │
+│     Bot API       MTProto              │
+└─────────────────────────────────────────┘
+```
+
+## BotNet — Bot API Transport
+
+HTTP long polling via `aiohttp`:
 
 ```python
 class BotNet:
-    async def send_msg(self, chat_id, text, reply_to=None, kbd=None, topic_id=None, ...):
-        data = {"chat_id": chat_id, "text": text, ...}
-        if reply_to:
-            data["reply_parameters"] = {"message_id": reply_to}
-        if kbd:
-            data["reply_markup"] = kbd.to_dict() if hasattr(kbd, "to_dict") else kbd
-        return await self.req("sendMessage", data)
-
-    async def del_msg(self, chat_id, msg_id) -> bool:
-        res = await self.req("deleteMessage", {"chat_id": chat_id, "message_id": msg_id})
-        return bool(res)
+    def __init__(self, token: str, bus: Any, timeout: int = 25,
+                 base: str = "https://api.telegram.org") -> None:
+        self.token = token
+        self.bus = bus
+        self.timeout = timeout
+        self.base = f"{base}/bot{token}"
 ```
 
-Методы: `send_msg()`, `del_msg()`, `call()`, `spin()`, `req()`.
+Key methods:
 
-## MTNet
+| Method | Purpose |
+|--------|---------|
+| `req(method, data)` | Send a Bot API request, return `result` |
+| `call(method, **kw)` | Convenience wrapper for `req()` |
+| `send_msg(chat_id, text, **kw)` | Send a message via `sendMessage` |
+| `del_msg(chat_id, msg_id)` | Delete a message via `deleteMessage` |
+| `norm(upd)` | Normalize a raw update dict |
+| `spin()` | Long-polling loop |
 
-MTProto транспорт — TCP соединение с шифрованием AES-IGE.
+### Message Sending
+
+```python
+async def send_msg(self, chat_id, text, reply_to=None, kbd=None,
+                   topic_id=None, link_preview_options=None, **kw):
+    data = {"chat_id": chat_id, "text": text, **kw}
+    if reply_to is not None:
+        data["reply_parameters"] = {"message_id": reply_to}
+    if kbd is not None:
+        data["reply_markup"] = kbd.to_dict() if hasattr(kbd, "to_dict") else kbd
+    if topic_id is not None:
+        data["message_thread_id"] = topic_id
+    opts = link_preview_options or kw.get("link_options")
+    if opts is not None:
+        data["link_preview_options"] = opts.to_dict() if hasattr(opts, "to_dict") else opts
+    return await self.req("sendMessage", data)
+```
+
+### File Uploads
+
+`BotNet` automatically detects file/binary content and switches from JSON to multipart form data:
+
+```python
+def has_file(self, v: Any) -> bool:
+    if isinstance(v, (bytes, bytearray, memoryview)):
+        return True
+    if isinstance(v, tuple) and isinstance(v[1], (bytes, bytearray, memoryview)):
+        return True
+    # recursively checks lists and dicts
+```
+
+Files can be passed as raw `bytes`, file-like objects, or `(filename, data, mime_type)` tuples.
+
+### Long Polling
+
+```python
+async def spin(self) -> None:
+    while not self.stop_ev.is_set():
+        res = await self.req("getUpdates", {
+            "offset": self.off,
+            "timeout": self.timeout,
+            "allowed_updates": [
+                "message", "edited_message", "callback_query",
+                "poll", "chat_member", "my_chat_member"
+            ],
+        })
+        for upd in res:
+            uid = int(upd.get("update_id", 0))
+            if uid >= self.off:
+                self.off = uid + 1
+            pkt = self.norm(upd)
+            if pkt:
+                await self.bus.push("bot", pkt)
+```
+
+Automatic webhook cleanup: if a 409 conflict occurs on `getUpdates`, GoyGram calls `deleteWebhook` and retries.
+
+## MTNet — MTProto Transport
+
+TCP connection with AES-IGE encryption, full MTProto 2.0 handshake, and proxy support:
 
 ```python
 class MTNet:
-    async def send_msg(self, chat_id, text, **kw):
-        payload = {"chat_id": chat_id, "text": text}
-        payload.update({k: v for k, v in kw.items() if v is not None})
-        return await self.call('send_msg', **payload)
-
-    async def del_msg(self, chat_id, msg_id):
-        return await self.call('del_msg', chat_id=chat_id, msg_id=msg_id)
+    def __init__(self, host: str, port: int, bus: Any,
+                 key: bytes | None = None, iv: bytes | None = None,
+                 *, proxy: str | None = None, ...) -> None:
 ```
 
-Методы: `send_msg()`, `del_msg()`, `call()`, `spin()`, `send()`, `_rpc_call()`.
+Key methods:
 
-## GoyGram.send_msg — унифицированная отправка
+| Method | Purpose |
+|--------|---------|
+| `send(obj)` | Encrypt and send an MTProto request |
+| `_rpc_call(act, **kw)` | Make an RPC call with Future correlation |
+| `call(act, **kw)` | High-level RPC call with 2FA support |
+| `send_msg(chat_id, text, **kw)` | Send a message |
+| `del_msg(chat_id, msg_id)` | Delete a message |
+| `spin()` | Receive loop for encrypted packets |
+| `ensure_auth_key()` | Complete DH key exchange |
 
-`AppCore.send_msg()` маршрутизирует сообщение через `via()`:
+### Proxy Support
+
+MTNet supports SOCKS5 and HTTP CONNECT proxies through environment variables or explicit configuration:
 
 ```python
-async def send_msg(self, chat_id, text, reply_to=None, kbd=None, via=None, **kw):
-    way = self.via(chat_id, via)  # "bot" или "mt"
-    dst = self.raw_chat(chat_id)  # извлечение чистого ID
-    if way == "bot":
-        return await self.bot.send_msg(dst, text, ...)
-    return await self.mt.send_msg(dst, text, ...)
+def proxy_cfg(self) -> ProxyCfg | None:
+    raw = self.proxy_url or os.getenv("ALL_PROXY") or \
+          os.getenv("HTTPS_PROXY") or os.getenv("HTTP_PROXY")
+    if not raw:
+        return None
+    p = urllib.parse.urlparse(raw)
+    # Parse and return ProxyCfg(scheme, host, port, user, pwd)
 ```
 
-## via()
+## via() — Transport Selection
 
-Определяет транспорт по префиксу chat_id или явному параметру:
+`AppCore.via()` determines the transport based on `chat_id` prefix or explicit `via` parameter:
 
 ```python
-def via(self, chat_id, via=None):
+def via(self, chat_id: int | str, via: str | None = None) -> str:
     if via in {"bot", "mt"}:
         return via
     if isinstance(chat_id, str):
@@ -69,18 +156,58 @@ def via(self, chat_id, via=None):
     raise RuntimeError("no transport configured")
 ```
 
-Префиксы chat_id: `bot:123456789` → Bot API, `mt:123456789` → MTProto.
+Chat ID prefixes:
+- `bot:123456789` → routes through BotNet
+- `mt:123456789` → routes through MTNet
+- Bare integer → defaults to available transport (BotNet first, then MTNet)
 
-## Transport-agnostic reply
+## raw_chat() — ID Normalization
 
-`MsgObj.reply()` и `CbObj.edit()` автоматически используют правильный транспорт через `src`:
+Strips the transport prefix from chat IDs:
 
 ```python
-# MsgObj.reply()
-async def reply(self, txt, kbd=None, via=None, **kw):
-    return await self.app.send_msg(self.chat_id, txt,
-                                   reply_to=self.id, kbd=kbd,
-                                   via=self.src, **kw)
+def raw_chat(self, chat_id: int | str) -> int | str:
+    if isinstance(chat_id, str) and ":" in chat_id:
+        pfx, raw = chat_id.split(":", 1)
+        if pfx in {"bot", "mt"}:
+            if raw.lstrip("-").isdigit():
+                return int(raw)
+            return raw
+    return chat_id
 ```
 
-`self.src` сохраняется при создании объекта из транспорта (`"bot"` или `"mt"`), и reply автоматически идёт через тот же канал.
+## Unified send_msg()
+
+`AppCore.send_msg()` routes messages through the selected transport:
+
+```python
+async def send_msg(self, chat_id, text, reply_to=None, kbd=None,
+                   via=None, **kw):
+    way = self.via(chat_id, via)  # "bot" or "mt"
+    dst = self.raw_chat(chat_id)
+    if way == "bot":
+        # Use BotAPI typed method or BotNet.send_msg
+        ...
+    # MTNet path
+    return await self.mt.send_msg(dst, text, **data)
+```
+
+When `BotAPI` is available (both Bot API and MTProto configured), it uses the typed `self.api.send_message()` for better parameter handling. Otherwise it falls back to `BotNet.send_msg()`.
+
+## Transport-Agnostic reply()
+
+`MsgObj.reply()` automatically uses the transport from `self.src`:
+
+```python
+async def reply(self, txt, kbd=None, topic_id=None,
+                link_options=None, **kw):
+    if hasattr(self.app, "send_msg"):
+        return await self.app.send_msg(
+            self.chat_id, txt, reply_to=self.id,
+            kbd=kbd, topic_id=topic_id,
+            via=self.src, link_options=link_options, **kw
+        )
+    return await self.net().send_msg(self.chat_id, txt, ...)
+```
+
+`self.src` is preserved from the original packet (`"bot"` or `"mt"`), so replies automatically go through the same channel that delivered the message.

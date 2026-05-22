@@ -1,12 +1,13 @@
 # MemberObj Reference
 
-`MemberObj` представляет события изменения статуса участника чата/канала — `chat_member` и `my_chat_member` из Bot API.
+`MemberObj` represents chat member status change events — `chat_member` and `my_chat_member` updates from the Bot API long-polling stream.
 
-## Структура
+## Structure
 
 ```python
 class MemberObj:
-    __slots__ = ("src", "raw", "app", "chat_id", "from_id", "user_id", "old", "new", "kind")
+    __slots__ = ("src", "raw", "app", "chat_id", "from_id",
+                 "user_id", "old", "new", "kind")
 
     def __init__(self, src: str, raw: dict[str, Any], app: Any) -> None:
         self.src = src
@@ -20,20 +21,31 @@ class MemberObj:
         self.kind = raw.get("kind", "member")
 ```
 
-## Поля
+## Fields
 
-| Поле | Источник | Описание |
-|------|----------|----------|
-| `chat_id` | `chat.id` | ID чата/канала |
-| `from_id` | `from.id` | Кто инициировал изменение |
-| `user_id` | `new_chat_member.user.id` | Затронутый пользователь |
-| `old` | `old_chat_member.status` | Предыдущий статус |
-| `new` | `new_chat_member.status` | Новый статус |
-| `kind` | — | `"member"` |
+| Field | Source in raw | Description |
+|-------|---------------|-------------|
+| `chat_id` | `chat.id` from normalized update | ID of the chat/channel where the change occurred |
+| `from_id` | `from.id` from normalized update | ID of the user who initiated the change (e.g. admin who promoted) |
+| `user_id` | `new_chat_member.user.id` or `old_chat_member.user.id` | ID of the affected user |
+| `old` | `old_chat_member.status` | Previous status before the change |
+| `new` | `new_chat_member.status` | New status after the change |
+| `kind` | — | Always `"member"` |
 
-## Нормализация из Bot API
+## Status Values
 
-В `BotNet.norm()` обновления `chat_member` и `my_chat_member` преобразуются в унифицированный формат:
+The `old` and `new` fields contain standard Bot API status strings:
+
+- `"creator"` — chat owner
+- `"administrator"` — admin
+- `"member"` — regular member
+- `"restricted"` — restricted member
+- `"left"` — left the chat
+- `"kicked"` — kicked/banned
+
+## Normalization from Bot API
+
+In `BotNet.norm()`, both `chat_member` and `my_chat_member` updates are normalized into a unified format:
 
 ```python
 mem = upd.get("chat_member") or upd.get("my_chat_member")
@@ -46,24 +58,89 @@ if isinstance(mem, dict):
     return {
         "kind": "member",
         "src": "bot",
+        "upd_id": upd.get("update_id"),
         "chat_id": chat.get("id"),
         "from_id": usr.get("id"),
         "user_id": target.get("id"),
         "old_status": old.get("status"),
         "new_status": new.get("status"),
-        ...
+        "raw": upd,
     }
 ```
 
-## on_member() хендлер
+The key distinction between `chat_member` and `my_chat_member`:
+- `chat_member` — any member's status changed in a chat the bot is in
+- `my_chat_member` — the bot's own status changed
+
+Both produce the same normalized format and are dispatched to the same `on_member` handlers.
+
+## Event Flow
+
+1. `BotNet.spin()` polls `getUpdates` with `allowed_updates=["chat_member", "my_chat_member"]`
+2. `BotNet.norm()` normalizes the update into a dict with `kind: "member"`
+3. The packet is pushed to the event bus
+4. `Disp.consume()` → `Disp.one()` creates `MemberObj` and iterates `app.member_hook`
+
+## on_member() Handler
 
 ```python
 app = GoyGram(bot_token="...")
 
 @app.on_member
 async def handle_member(mem: MemberObj):
+    # Track new members
+    if mem.new == "member" and mem.old in ("left", None):
+        await app.send_msg(
+            mem.chat_id,
+            f"Welcome, user {mem.user_id}!"
+        )
+
+    # Detect kicks
     if mem.new == "kicked" and mem.old == "member":
-        await app.send_msg(mem.chat_id, f"Пользователь {mem.user_id} удалён")
-    elif mem.new == "administrator":
-        await app.send_msg(mem.chat_id, f"Новый админ: {mem.user_id}")
+        await app.send_msg(
+            mem.chat_id,
+            f"User {mem.user_id} has been removed."
+        )
+
+    # Track admin promotions
+    if mem.new == "administrator":
+        await app.send_msg(
+            mem.chat_id,
+            f"New admin: user {mem.user_id}"
+        )
 ```
+
+## Using with Filters
+
+Combine `on_member` with the filter system for granular control:
+
+```python
+from goygram.filters import Filter
+
+# Only react to kicks
+kick_filter = Filter(lambda mem: bool(mem.new == "kicked"))
+
+@app.on_member(filt=kick_filter)
+async def on_kick(mem: MemberObj):
+    await app.send_msg(
+        mem.chat_id,
+        f"User {mem.user_id} was kicked."
+    )
+```
+
+## Accessing Raw Data
+
+The `raw` field preserves the original Bot API update dict, allowing access to fields not surfaced in the normalized format:
+
+```python
+@app.on_member
+async def debug_member(mem: MemberObj):
+    raw_update = mem.raw
+    invite_link = raw_update.get("invite_link")
+    if invite_link:
+        print(f"Joined via invite: {invite_link}")
+```
+
+## Transport Note
+
+`MemberObj` is Bot API-only (always `src = "bot"`). MTProto has a different mechanism for member updates (channel participant events in the updates stream), which are handled separately through the MTProto event pipeline.
