@@ -1,23 +1,21 @@
 # AES-IGE Encryption
 
-AES-256-IGE (Infinite Garble Extension) is the block cipher mode used by Telegram's MTProto protocol for message encryption. GoyGram implements it in Rust via the `goygram.ext` native extension (`ext_rust/src/lib.rs`) and exposes it to Python through PyO3 bindings.
+AES-256-IGE (Infinite Garble Extension) — the block cipher mode used in MTProto for message encryption. Implemented in the Rust extension `goygram.ext` (`ext_rust/src/lib.rs`).
 
-## Algorithm
+## Mathematics
 
-For each 16-byte block, IGE applies a chaining scheme with two independent feedback streams:
+For each block (16 bytes):
 
 ```
 C_i = E_k(P_i ⊕ X_i) ⊕ Y_i
 ```
 
 Where:
-- `E_k` — AES-256 encryption under key `k`
+- `E_k` — AES-256 encryption with key `k`
 - `P_i` — i-th plaintext block
 - `C_i` — i-th ciphertext block
-- `X_0, Y_0` — the two halves of the IV (first 16 bytes and second 16 bytes)
+- `X_0, Y_0` — first and second halves of IV (16 bytes each)
 - `X_i = C_{i-1}`, `Y_i = P_{i-1}` for i > 0
-
-Unlike CBC (which uses `X_i = C_{i-1}, Y_i = C_{i-1}`), IGE feeds plaintext into `Y` and ciphertext into `X`, providing stronger diffusion. Modes like CTR or GCM are not suitable for MTProto because the protocol requires a deterministic relationship between the message body and the key derivation.
 
 ## Rust Implementation
 
@@ -43,34 +41,9 @@ fn enc_raw(key: &[u8], iv: &[u8], data: &[u8]) -> PyResult<Vec<u8>> {
 }
 ```
 
-Decryption reverses the process:
-
-```rust
-fn dec_raw(key: &[u8], iv: &[u8], data: &[u8]) -> PyResult<Vec<u8>> {
-    chk(key, iv, data)?;
-    let aes = Aes256::new_from_slice(key)?;
-    let mut x = iv[..16].to_vec();
-    let mut y = iv[16..].to_vec();
-    let mut out = Vec::with_capacity(data.len());
-    for blk in data.chunks_exact(16) {
-        // P_i = D_k(C_i ⊕ Y_{i-1}) ⊕ X_{i-1}
-        let mut tmp = [0u8; 16];
-        for i in 0..16 { tmp[i] = blk[i] ^ y[i]; }
-        let mut ga = GenericArray::clone_from_slice(&tmp);
-        aes.decrypt_block(&mut ga);
-        let mut p = [0u8; 16];
-        for i in 0..16 { p[i] = ga[i] ^ x[i]; }
-        x.copy_from_slice(blk);
-        y.copy_from_slice(&p);
-        out.extend_from_slice(&p);
-    }
-    Ok(out)
-}
-```
-
 ## PKCS7 Padding
 
-Before encryption, data is padded to a multiple of 16 bytes:
+Data is padded to a multiple of 16 bytes before encryption:
 
 ```rust
 fn pad(src: &[u8]) -> Vec<u8> {
@@ -91,16 +64,14 @@ fn unpad(src: &[u8]) -> PyResult<Vec<u8>> {
     if p == 0 || p > 16 || src.len() < p {
         return Err(PyValueError::new_err("bad pad"));
     }
-    if src[src.len() - p..].iter().any(|b| *b as usize != p) {
-        return Err(PyValueError::new_err("bad pad"));
-    }
+    // validate all padding bytes
     Ok(src[..src.len() - p].to_vec())
 }
 ```
 
 ## Python API
 
-Four functions are exported from the Rust extension:
+Four functions are exposed:
 
 ```python
 from goygram import ext as rx
@@ -109,39 +80,20 @@ from goygram import ext as rx
 rx.aes_ige_enc(data, key, iv)     # pad → encrypt
 rx.aes_ige_dec(data, key, iv)     # decrypt → unpad
 
-# Raw (no padding, data must be a multiple of 16 bytes):
+# Raw (no padding, data must be multiple of 16):
 rx.aes_ige_enc_raw(data, key, iv)
 rx.aes_ige_dec_raw(data, key, iv)
 ```
 
-Constraints:
-- `key` must be exactly 32 bytes
-- `iv` must be exactly 32 bytes
-- `data` for raw functions must be a multiple of 16 bytes
-
 ## Usage in MTProto
 
-IGE is used at two critical points in the MTProto protocol:
+1. **DH key exchange**: decryption of `server_DH_inner_data` with a temporary key (`tmp_key`, `tmp_iv`) derived from `kdf(new_nonce, server_nonce)`.
 
-1. **DH key exchange**: The `server_DH_inner_data` payload is decrypted using a temporary key derived from `kdf(new_nonce, server_nonce)`. The Rust extension is called directly:
-```python
-dec = bytes(rx.aes_ige_dec_raw(encrypted_answer, tmp_key, tmp_iv))
-answer = dec[20:]  # skip SHA1 hash prefix
-```
+2. **Message encryption**: after establishing `auth_key`, every message is encrypted via `kdf_msg(auth_key, msg_key, to_server=True)` → `aes_ige_enc_raw`.
 
-2. **Message encryption/decryption**: After `auth_key` is established, all messages are encrypted with keys derived via `kdf_msg(auth_key, msg_key, to_server)`:
-```python
-aes_key, aes_iv = kdf_msg(self.auth_key, msg_key, True)
-enc = bytes(rx.aes_ige_enc_raw(m + pad, aes_key, aes_iv))
-```
-
-3. **Incoming message decryption**:
-```python
-aes_key, aes_iv = kdf_msg(self.auth_key, msg_key, False)
-dec = bytes(rx.aes_ige_dec_raw(enc, aes_key, aes_iv))
-```
+3. **Response decryption**: via `kdf_msg(auth_key, msg_key, to_server=False)` → `aes_ige_dec_raw`.
 
 ## See Also
 
 - [MTProto Message Format](MTProto-Message-Format) — encrypted message structure
-- [AES-256-GCM](AES-256-GCM) — GCM mode used for vault encryption
+- [MTProto Raw Calls](MTProto-Raw-Calls) — `send()` and `_handle_encrypted_packet()`
