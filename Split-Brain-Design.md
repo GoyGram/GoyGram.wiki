@@ -98,7 +98,7 @@ def via(self, chat_id, via=None):
 
 ## The Cost of Split-Brain
 
-1. **Code duplication**: `send_msg` exists in `BotNet`, `MTNet`, AND `AppCore`/`GoyGram`. Each has slightly different parameter handling.
+1. **Code duplication**: `BotNet` has its own `send_msg()` with Bot API-specific parameter formatting (reply_parameters, reply_markup, message_thread_id). MTProto message sending goes through `mt_req("messages.sendMessage", ...)` directly. There is no unified `send_msg` on `AppCore` — callers must use transport-appropriate APIs.
 2. **Normalization burden**: Bot API events come as JSON dicts; MTProto events come as TL-serialized bytes. Both must be normalized to the same `{"kind": ..., "msg_id": ..., ...}` dict format before hitting the bus.
 3. **Feature gap**: Some operations only work on one transport (e.g., `edit_text` requires Bot API; `get_dialogs` requires MTProto). The framework handles this by raising `RuntimeError` when you try the impossible.
 
