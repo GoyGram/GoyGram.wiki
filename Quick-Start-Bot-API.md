@@ -50,13 +50,14 @@ async def start(msg):
 ### Inline Keyboards
 
 ```python
-from goygram import InlineKbd
-
 @app.on_cmd("/menu")
 async def menu(msg):
-    kbd = InlineKbd()
-    kbd.add_btn("Option A", data="opt_a")
-    kbd.add_btn("Option B", data="opt_b")
+    kbd = (
+        app.ikb()
+        .btn("Option A", callback_data="opt_a")
+        .btn("Option B", callback_data="opt_b")
+        .build()
+    )
     await msg.reply("Choose:", kbd=kbd)
 
 @app.on_cb()
@@ -190,13 +191,14 @@ async def topic_msg(msg):
 ## Reply Keyboard
 
 ```python
-from goygram import ReplyKbd
-
 @app.on_cmd("/keyboard")
 async def show_keyboard(msg):
-    kbd = ReplyKbd(resize=True, once=True)
-    kbd.add_btn("Yes")
-    kbd.add_btn("No")
+    kbd = (
+        app.rkb(resize_keyboard=True, one_time_keyboard=True)
+        .btn("Yes")
+        .btn("No")
+        .build()
+    )
     await msg.reply("Proceed?", kbd=kbd)
 ```
 
@@ -206,15 +208,18 @@ Here's a complete bot with commands, callbacks, files, and polls:
 
 ```python
 import asyncio
-from goygram import GoyGram, InlineKbd, filters
+from goygram import GoyGram, filters
 
 app = GoyGram(bot_token="123456:ABC_TOKEN")
 
 @app.on_cmd("/start")
 async def start(msg):
-    kbd = InlineKbd()
-    kbd.add_btn("📸 Photo", data="photo")
-    kbd.add_btn("📄 File", data="file")
+    kbd = (
+        app.ikb()
+        .btn("📸 Photo", callback_data="photo")
+        .btn("📄 File", callback_data="file")
+        .build()
+    )
     await msg.reply("Welcome! Choose an option:", kbd=kbd)
 
 @app.on_cb()

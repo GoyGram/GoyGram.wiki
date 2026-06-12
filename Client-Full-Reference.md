@@ -137,7 +137,7 @@ await app.send_msg(chat_id, "Hello")
 await app.send_msg(chat_id, "Reply", reply_to=msg_id)
 await app.send_msg(chat_id, "With keyboard", kbd=my_kbd)
 await app.send_msg(chat_id, "In topic", topic_id=thread_id)
-await app.send_msg(chat_id, "No preview", link_options=LinkOpts(disabled=True))
+await app.send_msg(chat_id, "No preview", link_options={"is_disabled": True})
 await app.send_msg("bot:123456", "Force bot", via="bot")
 await app.send_msg("mt:123456", "Force mt", via="mt")
 ```
@@ -215,6 +215,24 @@ Remove FSM state.
 ```python
 await app.clear_state(chat_id, user_id)
 ```
+
+## Keyboard Builders
+
+```python
+# Inline keyboard
+kbd = app.ikb().btn("Click", callback_data="act").btn("URL", url="https://...").build()
+
+# Reply keyboard
+kbd = app.rkb(resize_keyboard=True).btn("Option").build()
+
+# Force reply
+kbd = app.frk(selective=True, placeholder="Type...").build()
+
+# Remove keyboard
+kbd = app.rgk(selective=True).build()
+```
+
+See [Keyboard System](Keyboard-System) for full documentation.
 
 ## Formatting Helpers
 

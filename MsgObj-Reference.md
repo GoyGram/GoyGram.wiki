@@ -74,7 +74,7 @@ Reply to the message. Automatically uses the same transport the message came fro
 ```python
 await msg.reply("Hello back")
 await msg.reply("With keyboard", kbd=my_kbd)
-await msg.reply("Click here", link_options=LinkOpts(disabled=True))
+await msg.reply("Click here", link_options={"is_disabled": True})
 ```
 
 For Bot API: wraps in `reply_parameters`. For MTProto: builds `inputReplyToMessage`. Returns the transport call result.

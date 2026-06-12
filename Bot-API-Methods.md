@@ -12,13 +12,13 @@ The `BotAPI` class in `goygram/api/methods.py` provides strongly-typed wrappers 
 user = await app.api.get_me()
 ```
 
-### `send_message(chat_id, text, parse_mode=None, reply_parameters=None, reply_markup=None, message_thread_id=None) → Message`
+### `send_message(chat_id, text, ...) → Message`
 
 ```python
 msg = await app.api.send_message(chat_id, "Hello")
 ```
 
-### `edit_message_text(text, chat_id=None, message_id=None, inline_message_id=None, reply_markup=None) → Message | bool`
+### `edit_message_text(text, chat_id=None, message_id=None, ...) → Message | bool`
 
 ```python
 await app.api.edit_message_text("Updated", chat_id=..., message_id=...)
@@ -112,19 +112,15 @@ def dump(v):
 
 ## Bot API Types
 
-The types module (`goygram/api/types.py`) provides typed wrappers for common Bot API objects:
+The types module (`goygram/api/types.py`) provides typed wrappers for core Bot API objects:
 
 | Type | Fields |
 |------|--------|
 | `User` | `id`, `is_bot`, `first_name`, `username?` |
 | `Chat` | `id`, `type`, `title?`, `username?` |
 | `Message` | `message_id`, `date`, `chat`, `text?` |
-| `InlineKeyboardButton` | `text`, `callback_data?`, `url?` |
-| `InlineKeyboardMarkup` | `inline_keyboard: list[InlineKeyboardButton]` |
-| `KeyboardButton` | `text` |
-| `ReplyKeyboardMarkup` | `keyboard`, `resize_keyboard?`, `one_time_keyboard?` |
 
-All implement `to_dict()` for serialization.
+All implement `to_dict()` for serialization. Keyboard types use the dynamic `KbdBuilder` — see [Keyboard System](Keyboard-System).
 
 ## Three Access Patterns
 

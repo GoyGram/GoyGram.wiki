@@ -133,6 +133,10 @@ Hardcoded on `AppCore` — always available via direct attribute access:
 | `mt_req(action, **kw)` | Direct MTProto call |
 | `raw_chat(chat_id)` | Strip `bot:`/`mt:` prefix |
 | `via(chat_id, via=None)` | Resolve transport for chat ID |
+| `ikb()` | Create inline keyboard builder |
+| `rkb(**opts)` | Create reply keyboard builder |
+| `frk(**opts)` | Create force-reply markup |
+| `rgk(**opts)` | Create remove-keyboard markup |
 | `html(text)` | HTML parse mode dict |
 | `md(text)` | MarkdownV2 parse mode dict |
 
