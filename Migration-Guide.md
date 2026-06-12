@@ -19,10 +19,10 @@ app = GoyGram(api_id=API_ID, api_hash=API_HASH, session_name="default")
 
 | Telethon | GoyGram |
 |----------|---------|
-| `client.send_message(entity, text)` | `app.send_msg(chat_id, text)` |
-| `client.iter_messages(entity)` | `await app.mt_get_history(chat_id=..., limit=...)` |
-| `client.get_me()` | `await app.mt_get_me()` |
-| `client.get_dialogs()` | `await app.mt_get_dialogs(limit=...)` |
+| `client.send_message(entity, text)` | `msg.reply(text)` or `await app.send_message(chat_id=..., text=...)` |
+| `client.iter_messages(entity)` | `await app.mt_messages_get_history(peer=..., limit=...)` |
+| `client.get_me()` | `await app.mt_account_get_me()` |
+| `client.get_dialogs()` | `await app.mt_messages_get_dialogs(limit=...)` |
 | `@client.on(events.NewMessage)` | `@app.on_msg()` |
 | `event.reply("text")` | `await msg.reply("text")` |
 | `event.delete()` | `await msg.delete()` |
@@ -58,7 +58,7 @@ app = GoyGram(api_id=API_ID, api_hash=API_HASH, session_name="mybot")
 
 | Pyrogram | GoyGram |
 |----------|---------|
-| `app.send_message(chat_id, text)` | `app.send_msg(chat_id, text)` |
+| `app.send_message(chat_id, text)` | `await app.send_message(chat_id=..., text=...)` |
 | `app.get_chat(chat_id)` | `await app.get_chat(chat_id)` |
 | `@app.on_message(filters.text)` | `@app.on_msg(filt=filters.text)` |
 | `@app.on_callback_query()` | `@app.on_cb()` |

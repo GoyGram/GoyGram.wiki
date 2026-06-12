@@ -101,7 +101,7 @@ async def second(msg):
 @app.on_update(filt=filters.update_type("msg"))
 async def catch_all(event):
     # STILL fires — StopPropagation only stops hook, not update_hook
-    await app.send_msg(event.chat_id, "Caught in update_hook")
+    await msg.reply(event.chat_id, "Caught in update_hook")
 ```
 
 `StopPropagation` is caught per handler group loop. It exits the current group but the next group proceeds normally.

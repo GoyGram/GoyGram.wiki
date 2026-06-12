@@ -56,7 +56,7 @@ class User:
 from goygram.api.types import Chat
 
 chat = Chat(id=123456, type="private", username="example")
-await app.send_msg(chat_id=chat.id, text=f"Hello {chat.username}!")
+await app.send_message(chat_id=chat.id, text=f"Hello {chat.username}!")
 ```
 
 The `dump()` function recursively converts typed objects to plain dicts before JSON serialization.

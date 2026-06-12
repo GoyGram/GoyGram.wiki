@@ -1,12 +1,12 @@
 # Dynamic Method Resolution
 
-GoyGram lets you call **any Telegram method** without it being explicitly coded. `app.sendDocument(...)`, `app.getChat(...)`, `app.mt_get_dialogs(...)` — all resolve through `__getattr__` magic and dynamic dispatch.
+GoyGram lets you call **any Telegram method** without it being explicitly coded. `app.send_document(...)`, `app.get_chat(...)`, `app.mt_messages_get_dialogs(...)` — all resolve through `__getattr__` magic and dynamic dispatch.
 
 ## How It Works
 
 ### The `__getattr__` Chain
 
-When you write `app.sendDocument(...)`, Python can't find `sendDocument` on the `GoyGram` object. The fallback `__getattr__` is called:
+When you write `app.send_document(...)`, Python can't find `send_document` on the `GoyGram` object. The fallback `__getattr__` is called:
 
 ```python
 class GoyGram:
@@ -19,7 +19,7 @@ Which delegates to `AppCore.__getattr__`:
 ```python
 class AppCore:
     def __getattr__(self, name: str) -> Any:
-        # Priority 1: BotAPI typed methods
+        # Priority 1: BotAPI dynamic dispatch
         if self.api is not None and hasattr(self.api, name):
             return getattr(self.api, name)
 
@@ -70,13 +70,16 @@ def _mt_method_name(self, name: str) -> str:
     )
 ```
 
+The first segment after `mt_` becomes the namespace, the rest form the camelCase method name:
+
 | Python call | MTProto action |
 |-------------|---------------|
-| `mt_get_dialogs` | `messages.getDialogs` |
-| `mt_get_chat_full` | `messages.getFullChat` |
-| `mt_get_history` | `messages.getHistory` |
-| `mt_send_message` | `messages.sendMessage` |
-| `mt_messages.sendMessage` | `messages.sendMessage` (pass-through) |
+| `mt_messages_get_dialogs` | `messages.getDialogs` |
+| `mt_messages_get_history` | `messages.getHistory` |
+| `mt_messages_send_message` | `messages.sendMessage` |
+| `mt_channels_get_participants` | `channels.getParticipants` |
+| `mt_account_update_profile` | `account.updateProfile` |
+| `mt_messages.sendMessage` | `messages.sendMessage` (dotted pass-through) |
 
 ### The Dynamic Method Factory
 
@@ -107,25 +110,24 @@ class BotAPI:
         return dyn
 ```
 
-This is only checked when `self.api` is not None — i.e., when a bot token was provided and `BotAPI(self.bot)` was created.
+This is only checked when `self.api` is not None — i.e., when a bot token was provided and `BotAPI(self.bot)` was created. BotAPI has no hardcoded typed methods — every call goes through `__getattr__`.
 
 ## Three-Tier Resolution
 
 | Tier | Mechanism | Examples |
 |------|-----------|----------|
-| 1. BotAPI typed | `BotAPI.__getattr__` | `send_message`, `get_me`, `edit_message_text` |
+| 1. BotAPI dynamic | `BotAPI.__getattr__` | `send_message`, `get_chat`, `edit_message_text` |
 | 2. AppCore dynamic (Bot) | `_dynamic_method` → `bot_req` | `sendDocument`, `getChat`, `banChatMember` |
-| 3. AppCore dynamic (MT) | `_dynamic_method` → `mt_req` with `mt_` prefix | `mt_get_dialogs`, `mt_send_message` |
+| 3. AppCore dynamic (MT) | `_dynamic_method` → `mt_req` with `mt_` prefix | `mt_messages_get_dialogs`, `mt_messages_send_message` |
 
 Tier 1 is checked first, then Tier 2, then Tier 3. If nothing matches, `AttributeError` is raised.
 
 ## Convenience Methods
 
-Hardcoded on `AppCore` — always available via direct attribute access:
+Defined explicitly on `AppCore` — always available via direct attribute access:
 
 | Method | Description |
 |--------|-------------|
-| `send_msg(chat_id, text, ...)` | Send message with transport auto-detection |
 | `help()` | Print developer overview |
 | `stop()` | Signal shutdown |
 | `run()` | Start the application |
@@ -140,7 +142,7 @@ Hardcoded on `AppCore` — always available via direct attribute access:
 | `html(text)` | HTML parse mode dict |
 | `md(text)` | MarkdownV2 parse mode dict |
 
-### FSM Convenience Methods
+### FSM Convenience Methods (sync)
 
 | Method | Description |
 |--------|-------------|

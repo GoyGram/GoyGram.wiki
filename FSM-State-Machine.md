@@ -25,13 +25,13 @@ class FSMEngine:
 ## Setting State
 
 ```python
-await app.set_state(chat_id, user_id, "waiting_name")
+app.set_state(chat_id, user_id, "waiting_name")
 ```
 
 Or with data:
 
 ```python
-await app.set_state(
+app.set_state(
     chat_id, user_id,
     state="waiting_age",
     data={"name": "Sam", "step": 2},
@@ -42,19 +42,19 @@ await app.set_state(
 **Data merging behavior**: If state already exists for this `(chat_id, user_id)` key, calling `set_state` with new `data` **merges** it into existing data (dict.update). The `state` name is overwritten, and `ttl` is reset.
 
 ```python
-await app.set_state(chat, user, "step1", {"a": 1})
-await app.set_state(chat, user, "step2", {"b": 2})
-data = await app.get_state_data(chat, user)
+app.set_state(chat, user, "step1", {"a": 1})
+app.set_state(chat, user, "step2", {"b": 2})
+data = app.get_state_data(chat, user)
 # data == {"a": 1, "b": 2}
 ```
 
 ## Getting State
 
 ```python
-state_name = await app.get_state(chat_id, user_id)
+state_name = app.get_state(chat_id, user_id)
 # Returns str | None
 
-data = await app.get_state_data(chat_id, user_id)
+data = app.get_state_data(chat_id, user_id)
 # Returns dict | None (a copy, safe to mutate)
 ```
 
@@ -65,7 +65,7 @@ Both methods auto-expire: if the state's TTL has passed, they return `None` and 
 ## Clearing State
 
 ```python
-await app.clear_state(chat_id, user_id)
+app.clear_state(chat_id, user_id)
 ```
 
 Silently succeeds if no state exists.
@@ -80,7 +80,7 @@ from goygram.filters import state, state_any
 @app.on_msg(filt=filters.text & state("waiting_name"))
 async def get_name(msg):
     name = msg.text.strip()
-    await app.set_state(msg.chat_id, msg.from_id,
+    app.set_state(msg.chat_id, msg.from_id,
         "waiting_age", {"name": name})
     await msg.reply(f"Got it, {name}. How old are you?")
 
@@ -89,9 +89,9 @@ async def get_age(msg):
     if not msg.text.isdigit():
         await msg.reply("Please enter a number.")
         return
-    data = await app.get_state_data(msg.chat_id, msg.from_id) or {}
+    data = app.get_state_data(msg.chat_id, msg.from_id) or {}
     name = data.get("name", "User")
-    await app.clear_state(msg.chat_id, msg.from_id)
+    app.clear_state(msg.chat_id, msg.from_id)
     await msg.reply(f"{name}, age {msg.text} — registered!")
 ```
 
@@ -110,20 +110,20 @@ app = GoyGram(bot_token="...")
 
 @app.on_cmd("register")
 async def start_register(msg):
-    await app.set_state(msg.chat_id, msg.from_id, "reg_name")
+    app.set_state(msg.chat_id, msg.from_id, "reg_name")
     await msg.reply("What's your name?")
 
 @app.on_msg(filt=filters.text & state("reg_name"))
 async def reg_name(msg):
-    await app.set_state(msg.chat_id, msg.from_id,
+    app.set_state(msg.chat_id, msg.from_id,
         "reg_email", {"name": msg.text})
     await msg.reply("What's your email?")
 
 @app.on_msg(filt=filters.text & state("reg_email"))
 async def reg_email(msg):
-    data = await app.get_state_data(msg.chat_id, msg.from_id) or {}
+    data = app.get_state_data(msg.chat_id, msg.from_id) or {}
     name = data.get("name", "User")
-    await app.clear_state(msg.chat_id, msg.from_id)
+    app.clear_state(msg.chat_id, msg.from_id)
     await msg.reply(f"Registered: {name} <{msg.text}>")
 ```
 

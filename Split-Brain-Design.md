@@ -56,14 +56,14 @@ Messages can be sent with explicit transport preference:
 
 ```python
 # Force Bot API route
-await app.send_msg("bot:123456789", "via bot", via="bot")
+await app.bot.send_msg("bot:123456789", "via bot", via="bot")
 
 # Force MTProto route
-await app.send_msg("mt:123456789", "via mt", via="mt")
+await app.bot.send_msg("mt:123456789", "via mt", via="mt")
 
 # Chat ID prefix inference
-await app.send_msg("bot:123456789", "prefix routes to bot")
-await app.send_msg("mt:123456789", "prefix routes to mt")
+await app.bot.send_msg("bot:123456789", "prefix routes to bot")
+await app.bot.send_msg("mt:123456789", "prefix routes to mt")
 ```
 
 The `via()` method resolves the transport:

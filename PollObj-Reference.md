@@ -52,10 +52,10 @@ app = GoyGram(bot_token="...")
 @app.on_poll
 async def handle_poll(poll: PollObj):
     if poll.closed:
-        await app.send_msg(poll.chat_id,
+        await app.bot.send_msg(poll.chat_id,
             f"Poll '{poll.question}' closed")
     else:
-        await app.send_msg(poll.chat_id,
+        await app.bot.send_msg(poll.chat_id,
             f"New poll: {poll.question}")
 ```
 

@@ -2,37 +2,9 @@
 
 GoyGram's Bot API layer supports ALL Telegram Bot API methods through dynamic dispatch. This page documents the mechanism and available methods.
 
-## Typed Methods (BotAPI Class)
+## Fully Dynamic Dispatch
 
-The `BotAPI` class in `goygram/api/methods.py` provides strongly-typed wrappers for a few core methods:
-
-### `get_me() → User`
-
-```python
-user = await app.api.get_me()
-```
-
-### `send_message(chat_id, text, ...) → Message`
-
-```python
-msg = await app.api.send_message(chat_id, "Hello")
-```
-
-### `edit_message_text(text, chat_id=None, message_id=None, ...) → Message | bool`
-
-```python
-await app.api.edit_message_text("Updated", chat_id=..., message_id=...)
-```
-
-### `delete_message(chat_id, message_id) → bool`
-
-```python
-await app.api.delete_message(chat_id, msg_id)
-```
-
-## Dynamic Methods (`__getattr__` on BotAPI)
-
-Any method name not explicitly defined is caught by `BotAPI.__getattr__`:
+The `BotAPI` class has NO hardcoded typed methods — every call goes through `__getattr__`:
 
 ```python
 class BotAPI:

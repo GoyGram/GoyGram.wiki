@@ -90,21 +90,21 @@ app = GoyGram(bot_token="...")
 async def handle_member(mem: MemberObj):
     # Track new members
     if mem.new == "member" and mem.old in ("left", None):
-        await app.send_msg(
+        await app.bot.send_msg(
             mem.chat_id,
             f"Welcome, user {mem.user_id}!"
         )
 
     # Detect kicks
     if mem.new == "kicked" and mem.old == "member":
-        await app.send_msg(
+        await app.bot.send_msg(
             mem.chat_id,
             f"User {mem.user_id} has been removed."
         )
 
     # Track admin promotions
     if mem.new == "administrator":
-        await app.send_msg(
+        await app.bot.send_msg(
             mem.chat_id,
             f"New admin: user {mem.user_id}"
         )
@@ -122,7 +122,7 @@ kick_filter = Filter(lambda mem: bool(mem.new == "kicked"))
 
 @app.on_member(filt=kick_filter)
 async def on_kick(mem: MemberObj):
-    await app.send_msg(
+    await app.bot.send_msg(
         mem.chat_id,
         f"User {mem.user_id} was kicked."
     )

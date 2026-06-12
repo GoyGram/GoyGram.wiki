@@ -4,32 +4,25 @@ MTProto calls use the `mt_` prefix and flow through `MTNet._rpc_call()`. The sys
 
 ## The mt_ Prefix
 
-Any method accessed via `app.mt_*` is routed to the MTProto transport. Methods are listed in `_MT_WRAP` (50+ methods) and dynamically generated via `__getattr__`:
+Any method accessed via `app.mt_*` is routed to the MTProto transport through `AppCore.__getattr__`. The `mt_` prefix is stripped and the name is converted to dotted CamelCase via `_mt_method_name()`:
 
 ```python
-_MT_WRAP = [
-    "get_me", "resolve_peer", "get_dialogs", "get_history",
-    "get_messages", "send_reaction", "forward_messages",
-    "pin_message", "unpin_message", "read_history",
-    "delete_history", "get_participants", "get_full_user",
-    "get_full_chat", "join_channel", "leave_channel",
-    "edit_admin", "invite_to_channel", "kick_participant",
-    "ban_participant", "mute_participant",
-    "create_group", "create_channel", "edit_title",
-    "edit_about", "set_photo", "send_typing",
-    "upload_file", "download_file", "get_admins",
-    "get_owner", "search_messages",
-    # ... ~20 more
-]
+# Examples of working MTProto calls:
+await app.mt_messages_get_dialogs(limit=50)
+await app.mt_messages_get_history(chat_id=123, limit=100)
+await app.mt_messages_send_reaction(chat_id=456, msg_id=789, reaction="👍")
+await app.mt_channels_join_channel(chat_id=-1001234567890)
 ```
+
+There are no pre-built method wrappers — every MTProto call goes through `__getattr__` → `_dynamic_method` → `_mt_method_name` → `mt_req`.
 
 Usage:
 
 ```python
-await app.mt_get_dialogs(limit=50)
-await app.mt_get_history(chat_id=123, limit=100)
-await app.mt_send_reaction(chat_id=456, msg_id=789, reaction="👍")
-await app.mt_join_channel(chat_id=-1001234567890)
+await app.mt_messages_get_dialogs(limit=50)
+await app.mt_messages_get_history(chat_id=123, limit=100)
+await app.mt_messages_send_reaction(chat_id=456, msg_id=789, reaction="👍")
+await app.mt_channels_join_channel(chat_id=-1001234567890)
 ```
 
 ## _rpc_call() — The Core
@@ -151,25 +144,24 @@ async def _mt_req_with_migrate(app, act, **kw):
 
 ## Message Body Construction
 
-`_build_body` maps friendly method names (`send_msg`, `get_dialogs`, `join_channel`) to their raw TL-serialized byte representations. Each method constructs the appropriate TL struct using `MTCodec` methods:
+`_build_body` normalizes the action name via `_norm_act()` (snake_case → dotted CamelCase) and delegates to the Rust extension for TL serialization:
 
 ```python
 def _build_body(self, act: str, obj: dict[str, Any]) -> bytes:
-    if act in {'messages.getDialogs', 'get_dialogs'}:
-        return self.codec.messages_get_dialogs(
-            limit=int(obj.get('limit', 100)),
-            exclude_pinned=bool(obj.get('exclude_pinned', False)),
-            # ...
-        )
-    if act in {'messages.sendMessage', 'send_msg'}:
-        peer = self._resolve_peer(obj)
-        # ...
-        return self.codec.messages_send_message(
-            peer=peer, message=text,
-            random_id=secrets.randbits(63),
-            # ...
-        )
-    # ... 40+ method mappings
+    data = {}
+    for k, v in obj.items():
+        if k == 'act' or v is None:
+            continue
+        if isinstance(v, (bytes, bytearray)):
+            data[k] = v.hex()
+        elif isinstance(v, memoryview):
+            data[k] = bytes(v).hex()
+        else:
+            data[k] = v
+    tl_name = self._norm_act(act)
+    return bytes(_ext.serialize_method(tl_name, json.dumps(data)))
 ```
 
-Peer resolution (`_resolve_peer`) transparently converts chat/user/channel IDs to their TL `InputPeer*` representations.
+The Rust extension resolves the TL method name against its loaded schema and serializes the arguments to binary TL format. `_norm_act()` converts names like `messages_send_message` → `messages.sendMessage`.
+
+Peer resolution (`_resolve_peer`) converts chat/user/channel IDs to their TL `InputPeer*` representations.

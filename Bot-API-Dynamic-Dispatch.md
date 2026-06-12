@@ -10,24 +10,29 @@ Two layers of dynamic dispatch cover all Bot API methods:
 
 ```python
 def __getattr__(self, name: str) -> Any:
-    # Prefer typed BotAPI methods if available
     if self.api is not None and hasattr(self.api, name):
         return getattr(self.api, name)
-    # Fall back to dynamic method generation
-    if (self.bot is not None and not name.startswith("mt_")) or \
-       (self.mt is not None and name.startswith("mt_")):
+    if name.startswith("mt_") and self.mt is not None:
+        return self._dynamic_method(name)
+    if not name.startswith("mt_") and not name.startswith("_") and self.bot is not None:
         return self._dynamic_method(name)
     raise AttributeError(name)
 ```
 
-This checks whether `BotAPI` has a typed method first, then falls back to dynamic generation. Methods starting with `mt_` are routed to MTProto.
+This checks whether `BotAPI` resolves the name first, then falls back to dynamic generation. Methods starting with `mt_` are routed to MTProto.
 
 ### Layer 2: BotAPI.\_\_getattr\_\_
 
 ```python
 class BotAPI:
-    def __getattr__(self, name: str) -> Any:
-        async def dyn(**kw: Any) -> Any:
+    __slots__ = ("net",)
+    def __init__(self, net): self.net = net
+
+    async def call(self, meth, **kw):
+        return await self.net.req(meth, dump(kw))
+
+    def __getattr__(self, name):
+        async def dyn(**kw):
             parts = name.split("_")
             meth = parts[0] + "".join(
                 x[:1].upper() + x[1:] for x in parts[1:]
@@ -38,9 +43,11 @@ class BotAPI:
 
 This is the fully dynamic layer — any `snake_case` name is converted and dispatched. `BotAPI.call()` runs `dump(kw)` on all parameters and calls `self.net.req(method_name, data)`.
 
+BotAPI has no hardcoded typed methods — every call goes through `__getattr__`.
+
 ## Name Conversion
 
-`_bot_method_name` / `_camel` converts `snake_case` → `CamelCase`:
+`_bot_method_name` converts `snake_case` → `CamelCase`:
 
 ```python
 def _bot_method_name(self, name: str) -> str:
@@ -52,15 +59,20 @@ def _bot_method_name(self, name: str) -> str:
     return name
 ```
 
-Examples:
+The method name MUST match the Telegram Bot API method name. Examples:
 
-| `app.method_name(...)` | Bot API method |
-|---|---|
-| `send_message` | `sendMessage` |
-| `get_chat_administrators` | `getChatAdministrators` |
-| `delete_webhook` | `deleteWebhook` |
-| `set_my_commands` | `setMyCommands` |
-| `edit_message_reply_markup` | `editMessageReplyMarkup` |
+| `app.method_name(...)` | Bot API method | Works? |
+|---|---|---|
+| `send_message` | `sendMessage` | ✓ |
+| `get_chat_administrators` | `getChatAdministrators` | ✓ |
+| `delete_webhook` | `deleteWebhook` | ✓ |
+| `set_my_commands` | `setMyCommands` | ✓ |
+| `edit_message_reply_markup` | `editMessageReplyMarkup` | ✓ |
+| `sendMessage` (no underscores) | `sendMessage` (pass-through) | ✓ |
+| `send_msg` | `sendMsg` | ✗ — Telegram has `sendMessage`, not `sendMsg` |
+| `send_doc` | `sendDoc` | ✗ — Telegram has `sendDocument`, not `sendDoc` |
+
+Use the full method name matching Telegram's docs. CamelCase without underscores also works (pass-through).
 
 ## Dynamic Method Generation
 
@@ -70,41 +82,12 @@ Examples:
 def _dynamic_method(self, name: str):
     async def call(**kw: Any) -> Any:
         if name.startswith("mt_"):
-            return await self.mt_req(name[3:], **kw)
-        return await self.bot_req(
-            self._bot_method_name(name), **kw
-        )
+            return await self.mt_req(self._mt_method_name(name), **kw)
+        return await self.bot_req(self._bot_method_name(name), **kw)
     return call
 ```
 
-The generated function is returned from `__getattr__` and cached by the Python attribute lookup mechanism for subsequent calls.
-
-## Pre-built Method Wrappers
-
-For commonly-used methods, GoyGram also registers concrete wrappers at module load time. `_BOT_WRAP` in `client.py` lists ~40 Bot API methods that get `AppCore` methods via `_mk_bot()`:
-
-```python
-_BOT_WRAP = [
-    "ban_chat_member", "unban_chat_member",
-    "restrict_chat_member", "promote_chat_member",
-    "set_chat_permissions", "export_chat_invite_link",
-    "get_chat", "get_chat_member", "send_poll", "stop_poll",
-    "pin_chat_message", "unpin_chat_message", "leave_chat",
-    # ... ~30 more
-]
-
-def _mk_bot(name: str) -> Any:
-    async def fn(self: AppCore, **kw: Any) -> Any:
-        return await self.bot_req(_camel(name), **kw)
-    fn.__name__ = name
-    return fn
-
-for _name in _BOT_WRAP:
-    setattr(AppCore, _name, _mk_bot(_name))
-    setattr(GoyGram, _name, _mk_fac(_name))
-```
-
-These pre-built wrappers exist for `help()` / `__dir__` introspection and slightly faster attribute lookup, but the dynamic `__getattr__` fallback handles everything else.
+The generated function is returned from `__getattr__`. Python's normal attribute lookup caches the result for subsequent calls.
 
 ## Usage Examples
 
@@ -125,14 +108,40 @@ await app.get_business_connection(business_connection_id="...")
 
 ## MTProto Parallel
 
-The same mechanism applies to MTProto methods with the `mt_` prefix:
+MTProto methods use the `mt_` prefix with full namespace. The namespace is the first underscore-segment before the method name:
 
 ```python
-# MTProto calls — prefix drops, dispatched via mt_req()
-await app.mt_get_dialogs(limit=50)
-await app.mt_get_history(chat_id=123, limit=100)
-await app.mt_send_reaction(chat_id=456, msg_id=789, reaction="👍")
-await app.mt_resolve_peer(username="durov")
+# Correct: full namespace.methodName format
+await app.mt_messages_get_dialogs(limit=50)
+await app.mt_messages_get_history(peer=..., limit=100)
+await app.mt_messages_send_message(peer=..., message="Hello", random_id=...)
+
+# Or use the dotted form directly:
+await app.mt_req("messages.getDialogs", limit=50)
+await app.mt_req("messages.getHistory", peer=..., limit=100)
 ```
 
-Pre-built MTProto wrappers from `_MT_WRAP` (50+ methods) follow the same pattern.
+Name conversion for MTProto:
+- `mt_messages_get_dialogs` → `messages.getDialogs`
+- `mt_messages_get_history` → `messages.getHistory`
+- `mt_channels_get_participants` → `channels.getParticipants`
+- `mt_account_update_profile` → `account.updateProfile`
+
+The first underscore segment after `mt_` becomes the namespace, the rest form the camelCase method name.
+
+## Explicit Convenience Methods
+
+A few methods are defined directly on `AppCore`:
+
+| Method | Purpose |
+|--------|---------|
+| `bot_req(method, **kw)` | Direct Bot API call with CamelCase method name |
+| `mt_req(action, **kw)` | Direct MTProto call with dotted action name |
+| `html(text)` | Return `{"text": text, "parse_mode": "HTML"}` |
+| `md(text)` | Return `{"text": text, "parse_mode": "MarkdownV2"}` |
+| `ikb()` | Create inline keyboard builder |
+| `rkb(**opts)` | Create reply keyboard builder |
+| `frk(**opts)` | Create force-reply markup |
+| `rgk(**opts)` | Create remove-keyboard markup |
+
+All other Bot API methods go through dynamic `__getattr__` dispatch — there are no pre-built method wrappers.

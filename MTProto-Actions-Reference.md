@@ -64,8 +64,8 @@ All MTProto actions available via `app.mt_req(action, **kw)` or the generated `a
 All of the above plus these additional generated wrappers (set on `AppCore` at module load):
 
 ```
-mt_get_me, mt_resolve_peer, mt_get_dialogs, mt_get_history,
-mt_get_messages, mt_send_reaction, mt_forward_messages,
+mt_users_get_full_user, mt_contacts_resolve_phone, mt_messages_get_dialogs, mt_messages_get_history,
+mt_messages_get_messages, mt_messages_send_reaction, mt_messages_forward_messages,
 mt_copy_messages, mt_pin_message, mt_unpin_message,
 mt_read_history, mt_delete_history, mt_get_participants,
 mt_get_full_user, mt_get_full_chat, mt_get_full_channel,
@@ -88,10 +88,10 @@ mt_mark_read, mt_mark_unread
 result = await app.mt_req("get_dialogs", limit=50)
 
 # Wrapper call
-result = await app.mt_get_dialogs(limit=50)
+result = await app.mt_messages_get_dialogs(limit=50)
 
 # Dynamic call (via __getattr__)
-result = await app.mt_get_dialogs(limit=50)
+result = await app.mt_messages_get_dialogs(limit=50)
 ```
 
 All three paths lead to the same `_rpc_call` → `send` → encrypted TCP path.

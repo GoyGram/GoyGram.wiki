@@ -75,11 +75,11 @@ Dual-transport: Bot API uses the Forum Topic methods from the Bot API, MTProto u
 
 ```python
 # Via topic_id parameter
-await app.send_msg(chat_id=-10012345678, text="Topic message",
+await app.bot.send_msg(chat_id=-10012345678, text="Topic message",
                    topic_id=42)
 
 # Via message_thread_id (Bot API native naming also works)
-await app.send_msg(chat_id=-10012345678, text="Topic message",
+await app.bot.send_msg(chat_id=-10012345678, text="Topic message",
                    message_thread_id=42)
 ```
 

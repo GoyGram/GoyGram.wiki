@@ -65,7 +65,7 @@ url = href.group(1) if href else None
 The parser is called in `MTNet._build_body()` when `parse_mode == "HTML"`:
 
 ```python
-if act in {'messages.sendMessage', 'send_msg'}:
+if act in {'messages.sendMessage', 'app.bot.send_msg'}:
     text = str(obj.get('text') or obj.get('message') or '')
     entities = None
     if obj.get('parse_mode') == 'HTML':

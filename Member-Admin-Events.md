@@ -73,13 +73,13 @@ if isinstance(mem, dict):
 @app.on_member()
 async def welcome_new(member):
     if member.new == "member" and member.old in ("left", "kicked", None):
-        await app.send_msg(member.chat_id,
+        await app.bot.send_msg(member.chat_id,
                           f"Welcome back, user {member.user_id}!")
 
 @app.on_member()
 async def log_promotions(member):
     if member.old == "member" and member.new == "administrator":
-        await app.send_msg(member.chat_id,
+        await app.bot.send_msg(member.chat_id,
                           f"User {member.user_id} is now an admin!")
 
 @app.on_member()

@@ -1,6 +1,6 @@
 # Transport Selection Logic
 
-When you call `app.send_msg(chat_id, text)`, GoyGram needs to decide which transport to use. This decision happens in `AppCore.via()` and is influenced by chat ID prefixes, explicit `via` parameter, and available transports.
+GoyGram supports dual transports — Bot API (HTTP) and MTProto (TCP). The `via()` method determines which transport to use, and `MsgObj.reply()` automatically routes through the correct one.
 
 ## The `via()` Method
 
@@ -57,45 +57,31 @@ def raw_chat(self, chat_id: int | str) -> int | str:
 
 So `"bot:123456789"` becomes `123456789` when actually sent to the Bot API.
 
-## Transport-Aware Message Sending
+## Sending Messages
 
-The full `send_msg` flow:
+Messages are sent through transport-specific methods:
+
+### Bot API
 
 ```python
-async def send_msg(self, chat_id, text, reply_to=None, kbd=None,
-                   topic_id=None, media=None, link_options=None,
-                   link_preview_options=None, via=None, **kw):
-    # Step 1: Determine transport
-    way = self.via(chat_id, via)  # "bot" or "mt"
+# Dynamic dispatch — snake_case → CamelCase
+await app.send_message(chat_id=123, text="Hello")
 
-    # Step 2: Strip prefix
-    dst = self.raw_chat(chat_id)
+# Lower-level with special formatting (reply_to, kbd, topic_id)
+await app.bot.send_msg(chat_id=123, text="Hello", kbd=my_kbd, topic_id=42)
 
-    # Step 3: Normalize parameters per transport
-    opts = link_preview_options or link_options
+# Direct call
+await app.bot_req("sendMessage", chat_id=123, text="Hello")
+```
 
-    if way == "bot":
-        # Use BotAPI wrapper if available, else raw bot_req
-        data = dict(kw)
-        if reply_to is not None:
-            data["reply_parameters"] = {"message_id": reply_to}
-        if kbd is not None:
-            data["reply_markup"] = kbd.to_dict() if hasattr(kbd, "to_dict") else kbd
-        if topic_id is not None:
-            data["message_thread_id"] = topic_id
-        if media is not None:
-            data["media"] = media
-        if opts is not None:
-            data["link_preview_options"] = opts.to_dict() if hasattr(opts, "to_dict") else opts
-        # ... route to bot
-    else:
-        # MTProto path
-        data = dict(kw)
-        if reply_to is not None:
-            data["reply_to"] = reply_to
-        if kbd is not None:
-            data["kbd"] = kbd
-        # ... route to mt
+### MTProto
+
+```python
+# Dynamic dispatch with full namespace
+await app.mt_messages_send_message(peer=..., message="Hello", random_id=...)
+
+# Direct call
+await app.mt_req("messages.sendMessage", peer=..., message="Hello", random_id=...)
 ```
 
 ## Parameter Naming Differences
@@ -109,21 +95,22 @@ Bot API and MTProto use different parameter names for the same concepts:
 | Topic | `message_thread_id` | `topic_id` |
 | Link preview | `link_preview_options` | `link_options` |
 
-The `AppCore.send_msg` normalizes these — you pass the same `kbd` object and it's wrapped in the right field name per transport.
+`BotNet.send_msg()` handles Bot API parameter normalization. `MsgObj.reply()` handles both transports.
 
 ## Transport Selection in Replies
 
-When a handler replies to a message, the `MsgObj.reply()` method uses the message's source:
+When a handler replies to a message, `MsgObj.reply()` uses the message's `src` to route through the correct transport:
 
 ```python
 async def reply(self, txt, kbd=None, topic_id=None, link_options=None, **kw):
-    return await self.app.send_msg(
-        self.chat_id, txt,
-        reply_to=self.id,
-        kbd=kbd, topic_id=topic_id,
-        via=self.src,    # ← uses the event source as transport
-        link_options=link_options, **kw
-    )
+    if self.src == "bot" and self.app.bot is not None:
+        # Build reply_parameters, reply_markup for Bot API
+        return await self.app.bot_req("sendMessage",
+            chat_id=self.chat_id, text=txt, ...)
+    if self.app.mt is not None:
+        # Resolve peer, build MTProto-specific fields
+        return await self.app.mt_req("messages.sendMessage",
+            peer=peer, message=txt, random_id=..., ...)
 ```
 
-So if a message came via Bot API, the reply goes back via Bot API. If via MTProto, reply via MTProto. This is **automatic** — you don't control it, and in most cases you shouldn't need to.
+So if a message came via Bot API, the reply goes back via Bot API — automatically.

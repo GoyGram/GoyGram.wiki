@@ -10,10 +10,10 @@ Prints a developer overview to console:
 === GoyGram Developer Help ===
 • Dynamic methods:
   - app.sendDocument(...), app.getChat(...), app.getUpdates(...)
-  - app.mt_<method>(...) for MTProto actions, e.g. app.mt_get_dialogs(...)
+  - app.mt_<method>(...) for MTProto actions, e.g. app.mt_messages_get_dialogs(...)
 • Built-in shortcuts:
-  - send_msg(chat_id, text, reply_to=None, ...)
-  - send_photo(chat_id, photo, caption=None, ...)
+  - send_message(chat_id, text, ...)
+  - send_photo, send_document, send_poll, etc.
   - edit_text(chat_id, msg_id, text, ...)
   - del_msg(chat_id, msg_id, ...)
   - answer_cb(cb_id, text=None, ...)
@@ -33,8 +33,8 @@ Shows all available methods, including dynamic entries:
 ['answer_cb', 'ban_chat_member', 'close', 'create_topic', 
  'del_msg', 'delete_webhook', 'edit_text', 'get_chat',
  'get_admins', 'get_webhook_info', 'help', 'html', 'md',
- 'mt_get_dialogs', 'mt_get_me', 'on_cb', 'on_cmd', 'on_member',
- 'on_msg', 'on_poll', 'run', 'send_doc', 'send_msg',
+ 'mt_messages_get_dialogs', 'mt_users_get_full_user', 'on_cb', 'on_cmd', 'on_member',
+ 'on_msg', 'on_poll', 'run', 'send_document', 'send_message',
  'send_photo', 'set_webhook', 'stop', ...]
 ```
 
@@ -44,7 +44,7 @@ The `__dir__` augmentation adds common dynamic methods:
 def __dir__(self):
     base = set(super().__dir__())
     base.update({"help", "sendDocument", "getChat",
-                  "getUpdates", "mt_get_dialogs"})
+                  "getUpdates", "mt_messages_get_dialogs"})
     return sorted(base)
 ```
 
@@ -83,7 +83,7 @@ for fn in app.core.cmd_hook:
 import inspect
 
 # See method signatures
-sig = inspect.signature(app.send_msg)
+sig = inspect.signature(app.bot.send_msg)
 print(sig)  # (chat_id, text, reply_to=None, kbd=None, ...)
 ```
 

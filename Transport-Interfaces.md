@@ -9,7 +9,7 @@ GoyGram abstracts two Telegram communication protocols behind a unified interfac
 │                AppCore                  │
 │  ┌──────────────────────────────────┐   │
 │  │  via() — transport selection     │   │
-│  │  send_msg() — unified send       │   │
+│  │  bot_req() / mt_req() — calls    │   │
 │  └──────────┬──────────┬────────────┘   │
 │             │          │                │
 │      ┌──────▼──┐  ┌───▼──────┐         │
@@ -176,38 +176,22 @@ def raw_chat(self, chat_id: int | str) -> int | str:
     return chat_id
 ```
 
-## Unified send_msg()
+## MsgObj.reply() — Transport-Agnostic Reply
 
-`AppCore.send_msg()` routes messages through the selected transport:
-
-```python
-async def send_msg(self, chat_id, text, reply_to=None, kbd=None,
-                   via=None, **kw):
-    way = self.via(chat_id, via)  # "bot" or "mt"
-    dst = self.raw_chat(chat_id)
-    if way == "bot":
-        # Use BotAPI typed method or BotNet.send_msg
-        ...
-    # MTNet path
-    return await self.mt.send_msg(dst, text, **data)
-```
-
-When `BotAPI` is available (both Bot API and MTProto configured), it uses the typed `self.api.send_message()` for better parameter handling. Otherwise it falls back to `BotNet.send_msg()`.
-
-## Transport-Agnostic reply()
-
-`MsgObj.reply()` automatically uses the transport from `self.src`:
+`MsgObj.reply()` routes through the correct transport automatically based on `self.src`:
 
 ```python
 async def reply(self, txt, kbd=None, topic_id=None,
                 link_options=None, **kw):
-    if hasattr(self.app, "send_msg"):
-        return await self.app.send_msg(
-            self.chat_id, txt, reply_to=self.id,
-            kbd=kbd, topic_id=topic_id,
-            via=self.src, link_options=link_options, **kw
-        )
-    return await self.net().send_msg(self.chat_id, txt, ...)
+    if self.src == "bot" and self.app.bot is not None:
+        # Build reply_parameters, reply_markup, etc.
+        return await self.app.bot_req("sendMessage",
+            chat_id=self.chat_id, text=txt, ...)
+    if self.app.mt is not None:
+        # Resolve peer, build MTProto-specific fields
+        return await self.app.mt_req("messages.sendMessage",
+            peer=peer, message=txt, random_id=..., ...)
+    return None
 ```
 
 `self.src` is preserved from the original packet (`"bot"` or `"mt"`), so replies automatically go through the same channel that delivered the message.

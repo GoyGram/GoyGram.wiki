@@ -88,10 +88,10 @@ async def self_logger(msg):
 
 ```python
 # Get dialogs
-dialogs = await app.mt_get_dialogs(limit=50)
+dialogs = await app.mt_messages_get_dialogs(limit=50)
 
 # Send reactions
-await app.mt_send_reaction(chat_id=..., msg_id=..., reaction="👍")
+await app.mt_messages_send_reaction(chat_id=..., msg_id=..., reaction="👍")
 
 # Get chat members
 members = await app.mt_get_participants(chat_id=-10012345678, limit=200)

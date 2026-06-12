@@ -109,7 +109,7 @@ except FloodWaitError as e:
     await asyncio.sleep(e.seconds)
     await app.ban_chat_member(chat_id, user_id)
 except ChatAdminRequiredError:
-    await app.send_msg(chat_id, "I need admin rights to do that")
+    await app.bot.send_msg(chat_id, "I need admin rights to do that")
 ```
 
 ## StopPropagation

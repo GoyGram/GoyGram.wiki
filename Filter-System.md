@@ -234,7 +234,7 @@ from goygram.filters import state, state_any
 @app.on_msg(filt=filters.text & state("waiting_name"))
 async def get_name(msg):
     name = msg.text
-    await app.set_state(msg.chat_id, msg.from_id, "waiting_age", {"name": name})
+    app.set_state(msg.chat_id, msg.from_id, "waiting_age", {"name": name})
     await msg.reply("How old are you?")
 
 @app.on_msg(filt=filters.text & state_any("waiting_age", "waiting_email"))

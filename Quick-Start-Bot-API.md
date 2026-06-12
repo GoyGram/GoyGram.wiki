@@ -77,7 +77,7 @@ async def send_photo(msg):
 @app.on_cmd("/file")
 async def send_file(msg):
     with open("report.pdf", "rb") as f:
-        await app.send_doc(msg.chat_id, ("report.pdf", f.read()))
+        await app.send_document(msg.chat_id, ("report.pdf", f.read()))
 ```
 
 ### Dynamic API Calls
@@ -154,7 +154,7 @@ async def send_album(msg):
 async def upload_file(msg):
     # Send a local file — tuple format: (filename, bytes)
     with open("/path/to/report.pdf", "rb") as f:
-        await app.send_doc(msg.chat_id, ("report.pdf", f.read()))
+        await app.send_document(msg.chat_id, ("report.pdf", f.read()))
 ```
 
 The tuple format `(filename, bytes)` is detected by `BotNet.has_file()` and sent as multipart form data. You can also pass raw `bytes` (auto-named) or a URL string.
@@ -185,7 +185,7 @@ Send messages to specific topics in forum supergroups:
 @app.on_cmd("/topic")
 async def topic_msg(msg):
     # Send to topic 42 in forum supergroup -10012345678
-    await app.send_msg(-10012345678, "Hello topic!", topic_id=42)
+    await app.bot.send_msg(-10012345678, "Hello topic!", topic_id=42)
 ```
 
 ## Reply Keyboard
@@ -230,7 +230,7 @@ async def handle_cb(cb):
                              caption="Here's a random photo!")
     elif cb.data == "file":
         await cb.answer("Sending file...")
-        await app.send_doc(cb.chat_id, ("hello.txt", b"Hello from GoyGram!"))
+        await app.send_document(cb.chat_id, ("hello.txt", b"Hello from GoyGram!"))
 
 @app.on_msg(filt=filters.text)
 async def echo(msg):

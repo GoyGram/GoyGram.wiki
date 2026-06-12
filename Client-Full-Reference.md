@@ -118,28 +118,40 @@ await app.get_chat_administrators(chat_id=...)          # getChatAdministrators
 await app.answer_callback_query(callback_query_id=...)  # answerCallbackQuery
 ```
 
-MTProto methods via `mt_` prefix:
+MTProto methods via `mt_` prefix with full namespace:
 
 ```python
-await app.mt_get_dialogs(limit=50)
-await app.mt_get_history(peer=..., limit=100)
-await app.mt_send_message(peer=..., message="Hello")
+await app.mt_messages_get_dialogs(limit=50)
+await app.mt_messages_get_history(peer=..., limit=100)
+await app.mt_messages_send_message(peer=..., message="Hello", random_id=...)
+
+# Or use direct mt_req with dotted notation:
+await app.mt_req("messages.getDialogs", limit=50)
 ```
 
 ## Core Messaging Methods
 
-### `send_msg(chat_id, text, ...)`
+### `send_message(chat_id, text, ...)`
 
-Send a message. Auto-routes via the correct transport.
+Send a message via Bot API dynamic dispatch. Snake_case → CamelCase conversion applies automatically.
 
 ```python
-await app.send_msg(chat_id, "Hello")
-await app.send_msg(chat_id, "Reply", reply_to=msg_id)
-await app.send_msg(chat_id, "With keyboard", kbd=my_kbd)
-await app.send_msg(chat_id, "In topic", topic_id=thread_id)
-await app.send_msg(chat_id, "No preview", link_options={"is_disabled": True})
-await app.send_msg("bot:123456", "Force bot", via="bot")
-await app.send_msg("mt:123456", "Force mt", via="mt")
+await app.send_message(chat_id=123, text="Hello")
+await app.send_message(chat_id=123, text="Reply", reply_parameters={"message_id": msg_id})
+```
+
+For MTProto, use the equivalent MTProto method.
+
+### `bot.send_msg(chat_id, text, ...)`
+
+Lower-level message sending on the BotNet transport — handles `reply_to`, `kbd`, `topic_id`, and `link_options` formatting:
+
+```python
+await app.bot.send_msg(chat_id, "Hello")
+await app.bot.send_msg(chat_id, "Reply", reply_to=msg_id)
+await app.bot.send_msg(chat_id, "With keyboard", kbd=my_kbd)
+await app.bot.send_msg(chat_id, "In topic", topic_id=thread_id)
+await app.bot.send_msg(chat_id, "No preview", link_options={"is_disabled": True})
 ```
 
 ## Transport Methods
@@ -185,11 +197,11 @@ app.via(123456, via="mt")  # → "mt" (forced)
 
 ### `set_state(chat_id, user_id, state, data=None, ttl=None)`
 
-Set FSM state for a chat+user pair. Existing data is merged.
+Set FSM state for a chat+user pair. Existing data is merged. Synchronous — no `await` needed.
 
 ```python
-await app.set_state(chat_id, user_id, "waiting_name")
-await app.set_state(chat_id, user_id, "step2", {"name": "Sam"}, ttl=1800)
+app.set_state(chat_id, user_id, "waiting_name")
+app.set_state(chat_id, user_id, "step2", {"name": "Sam"}, ttl=1800)
 ```
 
 ### `get_state(chat_id, user_id)`
@@ -197,7 +209,7 @@ await app.set_state(chat_id, user_id, "step2", {"name": "Sam"}, ttl=1800)
 Get current state name.
 
 ```python
-state = await app.get_state(chat_id, user_id)  # → "waiting_name" or None
+state = app.get_state(chat_id, user_id)  # → "waiting_name" or None
 ```
 
 ### `get_state_data(chat_id, user_id)`
@@ -205,7 +217,7 @@ state = await app.get_state(chat_id, user_id)  # → "waiting_name" or None
 Get state data dict (shallow copy).
 
 ```python
-data = await app.get_state_data(chat_id, user_id)  # → {"name": "Sam"} or None
+data = app.get_state_data(chat_id, user_id)  # → {"name": "Sam"} or None
 ```
 
 ### `clear_state(chat_id, user_id)`
@@ -213,7 +225,7 @@ data = await app.get_state_data(chat_id, user_id)  # → {"name": "Sam"} or None
 Remove FSM state.
 
 ```python
-await app.clear_state(chat_id, user_id)
+app.clear_state(chat_id, user_id)
 ```
 
 ## Keyboard Builders
