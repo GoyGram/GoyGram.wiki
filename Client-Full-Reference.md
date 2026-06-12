@@ -9,10 +9,10 @@ GoyGram(
     bot_token: str | None = None,        # Bot API token
     mt_host: str | None = None,          # MTProto host override
     mt_port: int | None = None,          # MTProto port override
-    mt_key: bytes | None = None,         # Pre-existing MTProto key
-    mt_iv: bytes | None = None,          # Pre-existing MTProto IV
+    mt_key: bytes | None = None,         # Pre-existing auth key
+    mt_iv: bytes | None = None,          # Pre-existing IV
     bot_timeout: int = 25,               # getUpdates timeout
-    bot_base: str = "https://api.telegram.org",  # Bot API base URL
+    bot_base: str = "https://api.telegram.org",
     bus_max: int = 0,                    # Event queue max size (0=unlimited)
     api_id: int | str | None = None,     # MTProto API ID
     api_hash: str | None = None,         # MTProto API hash
@@ -20,10 +20,11 @@ GoyGram(
     proxy: str | None = None,            # SOCKS5/HTTP proxy URL
     app_name: str | None = None,         # App name for MTProto
     app_version: str | None = None,      # App version for MTProto
+    device_model: str | None = None,     # Device model for MTProto
     system_version: str | None = None,   # OS version for MTProto
-    system_lang_code: str = "en",        # System language
-    lang_pack: str = "",                 # Language pack
-    lang_code: str = "en",               # User language
+    system_lang_code: str = "en",
+    lang_pack: str = "",
+    lang_code: str = "en",
 )
 ```
 
@@ -31,7 +32,7 @@ GoyGram(
 
 ### `on_msg(fn=None, filt=None)`
 
-Register a message handler. If `filt` is provided, only matching messages trigger the handler.
+Register a message handler with optional filter.
 
 ```python
 @app.on_msg()
@@ -44,30 +45,33 @@ async def text_only(msg): ...
 async def text_not_me(msg): ...
 ```
 
-### `on_cb(fn)`
+### `on_cb(fn=None, *, filt=None)`
 
-Register a callback query handler.
+Register a callback query handler with optional filter.
 
 ```python
 @app.on_cb()
 async def callback_handler(cb):
     await cb.answer("Got it!")
     await cb.edit("Updated text")
+
+@app.on_cb(filt=filters.cb_startswith("page_"))
+async def pagination(cb): ...
 ```
 
 ### `on_cmd(*names)`
 
-Register a command handler. Matches the first word of the message (case-insensitive).
+Register a command handler. Uses the `command` filter under the hood.
 
 ```python
-@app.on_cmd("/start")
-async def start(msg): ...
-
-@app.on_cmd(".ping", ".pong")
+@app.on_cmd("ping")
 async def ping(msg): ...
+
+@app.on_cmd("start", "help", "info")
+async def multi_cmd(msg): ...
 ```
 
-### `on_poll(fn)`
+### `on_poll(fn=None, *, filt=None)`
 
 Register a poll event handler.
 
@@ -75,11 +79,14 @@ Register a poll event handler.
 @app.on_poll()
 async def poll_handler(poll):
     print(f"Poll '{poll.question}' closed={poll.closed}")
+
+@app.on_poll(filt=filters.poll_closed)
+async def closed_only(poll): ...
 ```
 
-### `on_member(fn)`
+### `on_member(fn=None, *, filt=None)`
 
-Register a chat member update handler (joins, leaves, promotions, bans).
+Register a chat member update handler.
 
 ```python
 @app.on_member()
@@ -87,78 +94,52 @@ async def member_handler(member):
     print(f"User {member.user_id} went from {member.old} to {member.new}")
 ```
 
+### `on_update(fn=None, *, filt=None)`
+
+Register a catch-all handler for **any** event type (msg, cb, poll, member). Fires after the typed handlers.
+
+```python
+@app.on_update()
+async def catch_all(event):
+    print(f"Event type: {type(event).__name__}")
+
+@app.on_update(filt=filters.update_type("msg"))
+async def msg_catch_all(event): ...
+```
+
+## Dynamic Method Dispatch
+
+Every Bot API method is available via `__getattr__`. Snake_case auto-converts to CamelCase:
+
+```python
+await app.send_message(chat_id=..., text=...)           # sendMessage
+await app.send_document(chat_id=..., document=...)      # sendDocument
+await app.get_chat_administrators(chat_id=...)          # getChatAdministrators
+await app.answer_callback_query(callback_query_id=...)  # answerCallbackQuery
+```
+
+MTProto methods via `mt_` prefix:
+
+```python
+await app.mt_get_dialogs(limit=50)
+await app.mt_get_history(peer=..., limit=100)
+await app.mt_send_message(peer=..., message="Hello")
+```
+
 ## Core Messaging Methods
 
 ### `send_msg(chat_id, text, ...)`
 
-Send a message. Automatically routes via the correct transport.
+Send a message. Auto-routes via the correct transport.
 
 ```python
 await app.send_msg(chat_id, "Hello")
 await app.send_msg(chat_id, "Reply", reply_to=msg_id)
 await app.send_msg(chat_id, "With keyboard", kbd=my_kbd)
 await app.send_msg(chat_id, "In topic", topic_id=thread_id)
-await app.send_msg("bot:123456", "Force bot transport", via="bot")
-await app.send_msg("mt:123456", "Force mt transport", via="mt")
-```
-
-### `send_photo(chat_id, photo, caption=None, kbd=None, via=None)`
-
-Send a photo. Photo can be a URL, file path, or bytes.
-
-### `send_doc(chat_id, document, caption=None, kbd=None, via=None)`
-
-Send a document. Document can be a URL, file path, bytes, or `(filename, data)` tuple.
-
-### `send_media_group(chat_id, media, via=None)`
-
-Send a media group (album).
-
-### `edit_text(chat_id, msg_id, text, kbd=None, via=None)`
-
-Edit a message. Bot API only.
-
-### `del_msg(chat_id, msg_id, via=None)`
-
-Delete a message. Works on both transports.
-
-### `answer_cb(cb_id, text=None, alert=False, url=None, cache_time=0)`
-
-Answer a callback query. Shows a popup or toast.
-
-## Chat Management Methods
-
-- `get_chat(chat_id)` — Get chat info (Bot API)
-- `get_admins(chat_id, via=None)` — Get chat administrators
-- `get_owner(chat_id, via=None)` — Get chat creator/owner
-- `get_chat_full(chat_id, via=None)` — Get full chat info
-- `ban_chat_member(chat_id, user_id)` — Ban a member
-- `unban_chat_member(chat_id, user_id)` — Unban a member
-- `promote_chat_member(chat_id, user_id)` — Promote to admin
-- `leave_chat(chat_id)` — Leave a chat
-
-## Forum Topic Methods
-
-Full forum topic management, both transports:
-- `create_topic(chat_id, name, icon_color=None)`
-- `edit_topic(chat_id, topic_id, name=None, icon_custom_emoji_id=None)`
-- `close_topic(chat_id, topic_id)` / `reopen_topic(chat_id, topic_id)`
-- `delete_topic(chat_id, topic_id)`
-- `unpin_all_topic_msgs(chat_id, topic_id)`
-- `edit_general_topic(chat_id, name)` / `close_general_topic(chat_id)` / `reopen_general_topic(chat_id)`
-- `hide_general_topic(chat_id)` / `unhide_general_topic(chat_id)`
-
-## Webhook Methods
-
-- `set_webhook(url, **kw)` — Set webhook URL
-- `delete_webhook(drop_pending_updates=False)` — Delete webhook
-- `get_webhook_info()` — Get webhook status
-
-## Formatting Helpers
-
-```python
-app.html("<b>bold</b> <i>italic</i>")  # → {"text": "...", "parse_mode": "HTML"}
-app.md("**bold** *italic*")            # → {"text": "...", "parse_mode": "MarkdownV2"}
+await app.send_msg(chat_id, "No preview", link_options=LinkOpts(disabled=True))
+await app.send_msg("bot:123456", "Force bot", via="bot")
+await app.send_msg("mt:123456", "Force mt", via="mt")
 ```
 
 ## Transport Methods
@@ -169,23 +150,78 @@ Direct Bot API call. CamelCase method name.
 
 ```python
 await app.bot_req("sendMessage", chat_id=..., text=...)
+await app.bot_req("getChat", chat_id=...)
 ```
 
 ### `mt_req(action, **kw)`
 
-Direct MTProto call. Snake_case action name.
+Direct MTProto call. Dotted action name.
 
 ```python
-await app.mt_req("get_dialogs", limit=50)
+await app.mt_req("messages.getDialogs", limit=50)
+await app.mt_req("messages.sendMessage", peer=..., message="Hi")
 ```
 
-## Static Wrapper Methods
+### `raw_chat(chat_id)`
 
-These are generated at import time on both `AppCore` and `GoyGram`:
+Strip `bot:`/`mt:` prefix, return plain int or str.
 
-**Bot API wrappers** (36 methods): `ban_chat_member`, `unban_chat_member`, `restrict_chat_member`, `promote_chat_member`, `set_chat_administrator_custom_title`, `ban_chat_sender_chat`, `unban_chat_sender_chat`, `set_chat_permissions`, `export_chat_invite_link`, `create_chat_invite_link`, `edit_chat_invite_link`, `revoke_chat_invite_link`, `approve_chat_join_request`, `decline_chat_join_request`, `set_chat_photo`, `delete_chat_photo`, `set_chat_title`, `set_chat_description`, `pin_chat_message`, `unpin_chat_message`, `unpin_all_chat_messages`, `leave_chat`, `get_chat`, `get_chat_member`, `set_chat_sticker_set`, `delete_chat_sticker_set`, `get_forum_topic_icon_stickers`, `answer_inline_query`, `answer_web_app_query`, `set_my_commands`, `delete_my_commands`, `get_my_commands`, `send_poll`, `stop_poll`, `send_dice`, `send_venue`, `send_contact`, `send_location`
+```python
+app.raw_chat("bot:123456")  # → 123456
+app.raw_chat("mt:-100123")  # → -100123
+```
 
-**MTProto wrappers** (35 methods, prefixed `mt_`): `get_me`, `resolve_peer`, `get_dialogs`, `get_history`, `get_messages`, `send_reaction`, `forward_messages`, `copy_messages`, `pin_message`, `unpin_message`, `read_history`, `delete_history`, `get_participants`, `get_full_user`, `get_full_chat`, `get_full_channel`, `join_channel`, `leave_channel`, `edit_admin`, `invite_to_channel`, `kick_participant`, `ban_participant`, `unban_participant`, `mute_participant`, `unmute_participant`, `create_group`, `create_channel`, `edit_title`, `edit_about`, `set_photo`, `delete_photo`, `get_pinned_message`, `search_messages`, `search_global`, `send_typing`, `upload_file`, `download_file`, `save_draft`, `clear_draft`, `mark_read`, `mark_unread`
+### `via(chat_id, via=None)`
+
+Resolve which transport to use for a chat ID.
+
+```python
+app.via("bot:123456")  # → "bot"
+app.via(123456)        # → "bot" (if bot configured)
+app.via(123456, via="mt")  # → "mt" (forced)
+```
+
+## FSM State Methods
+
+### `set_state(chat_id, user_id, state, data=None, ttl=None)`
+
+Set FSM state for a chat+user pair. Existing data is merged.
+
+```python
+await app.set_state(chat_id, user_id, "waiting_name")
+await app.set_state(chat_id, user_id, "step2", {"name": "Sam"}, ttl=1800)
+```
+
+### `get_state(chat_id, user_id)`
+
+Get current state name.
+
+```python
+state = await app.get_state(chat_id, user_id)  # → "waiting_name" or None
+```
+
+### `get_state_data(chat_id, user_id)`
+
+Get state data dict (shallow copy).
+
+```python
+data = await app.get_state_data(chat_id, user_id)  # → {"name": "Sam"} or None
+```
+
+### `clear_state(chat_id, user_id)`
+
+Remove FSM state.
+
+```python
+await app.clear_state(chat_id, user_id)
+```
+
+## Formatting Helpers
+
+```python
+app.html("<b>bold</b> <i>italic</i>")  # → {"text": "...", "parse_mode": "HTML"}
+app.md("**bold** *italic*")            # → {"text": "...", "parse_mode": "MarkdownV2"}
+```
 
 ## Lifecycle Methods
 
@@ -205,27 +241,19 @@ Signal shutdown. Sets `stop_ev`.
 app.stop()
 ```
 
-### `close()`
-
-Gracefully shut down all transports and the dispatcher.
-
 ## Introspection
 
-### `help()`
-
-Print a developer overview to console.
-
 ```python
-app.help()
+app.help()             # pretty DX overview to console
+print(dir(app))        # available attributes + dynamic entries
 ```
-
-### `dir(app)`
-
-Shows available methods including dynamic entries.
 
 ### Properties
 
-- `app.core` — Access the underlying `AppCore`
+- `app.core` — Underlying `AppCore` instance
 - `app.core.self_id` — Current account's user ID
-- `app.core.api_id` — API ID
+- `app.core.api_id` / `app.core.api_hash` — API credentials
 - `app.core.stop_ev` — `asyncio.Event` for shutdown signaling
+- `app.core.fsm` — `FSMEngine` instance
+- `app.core.bus` — `Bus` instance
+- `app.core.disp` — `Disp` instance

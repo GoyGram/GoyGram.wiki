@@ -1,68 +1,62 @@
 # Type System
 
-GoyGram uses Python `__slots__` for zero-overhead field storage in all core event objects. This eliminates `__dict__`, saving memory during high-throughput event processing across both Bot API and MTProto transports.
+GoyGram uses Python `__slots__` for zero-overhead field storage in all core event objects. This eliminates `__dict__`, saving memory during high-throughput event processing.
 
 ## Core Event Objects
 
 ### MsgObj
 
-Represents an incoming message from any transport (Bot API or MTProto).
+Represents an incoming message from any transport.
 
 ```python
 class MsgObj:
-    __slots__ = ("src", "raw", "app", "id", "chat_id", "from_id", "text", "is_me")
-
-    def __init__(self, src: str, raw: dict[str, Any], app: Any) -> None:
-        self.src = src
-        self.raw = raw
-        self.app = app
-        self.id = raw.get("msg_id")
-        self.chat_id = raw.get("chat_id")
-        self.from_id = raw.get("from_id")
-        self.text = str(raw.get("text", ""))
-        self.is_me = bool(raw.get("is_me", False))
+    __slots__ = ("src", "raw", "app", "id", "chat_id", "from_id",
+                 "text", "is_me", "cmd", "args", "match", "finds", "parts")
 ```
 
-| Field | Source | Description |
-|-------|--------|-------------|
-| `src` | Transport | `"bot"` or `"mt"` |
-| `raw` | Raw packet | Original dict from the transport |
-| `app` | Runtime | Reference to `AppCore` instance |
-| `id` / `msg_id` | `raw["msg_id"]` | Message ID |
-| `chat_id` | `raw["chat_id"]` | Chat/peer ID |
-| `from_id` | `raw["from_id"]` | Sender ID |
-| `text` | `raw["text"]` | Message text (always a string) |
-| `is_me` | `raw["is_me"]` | Whether this is an outgoing message from the account itself |
+| Field | Type | Description |
+|-------|------|-------------|
+| `src` | `str` | `"bot"` or `"mt"` |
+| `raw` | `dict` | Original normalized event dict |
+| `app` | `AppCore` | Runtime reference |
+| `id` / `msg_id` | `int\|None` | Message ID |
+| `chat_id` | `int\|str\|None` | Chat/peer ID |
+| `from_id` | `int\|None` | Sender user ID |
+| `text` | `str` | Message text (always a string) |
+| `is_me` | `bool` | From current account? |
+| `cmd` | `str\|None` | Matched command name (set by `command` filter) |
+| `args` | `str\|None` | Command arguments (set by `command` filter) |
+| `match` | `re.Match\|None` | Regex match object (set by `regex`, `fullmatch`) |
+| `finds` | `list\|None` | Regex find results (set by `findall`, `finditer`) |
+| `parts` | `list[str]\|None` | Split results (set by `split` filter) |
 
-Key methods: `reply()`, `delete()`, `net()`.
+`cmd`, `args`, `match`, `finds`, and `parts` are set by filter classes via `object.__setattr__` during filter evaluation — they carry filter results into handler code.
 
-`msg_id` is exposed as a property aliasing `id` for API compatibility.
+Methods: `reply()`, `delete()`, `net()`, `_resolve_peer()`.
 
 ### CbObj
 
-Callback Query events from inline keyboard buttons.
+Callback query events from inline keyboard buttons.
 
 ```python
 class CbObj:
-    __slots__ = ("src", "raw", "app", "id", "chat_id", "from_id", "msg_id", "data", "text")
-
-    def __init__(self, src: str, raw: dict[str, Any], app: Any) -> None:
-        self.src = src
-        self.raw = raw
-        self.app = app
-        self.id = raw.get("query_id") or raw.get("id")
-        self.chat_id = raw.get("chat_id")
-        self.from_id = raw.get("from_id")
-        self.msg_id = raw.get("msg_id")
-        self.data = raw.get("data", "")
-        self.text = raw.get("text", "")
+    __slots__ = ("src", "raw", "app", "id", "chat_id", "from_id",
+                 "msg_id", "data", "text", "match", "payload", "json_data")
 ```
 
-- `id` — query ID from `query_id` (Bot API) or `id` (generic)
-- `data` — `callback_data` from the inline button
-- `text` — message text or caption from the originating message
+| Field | Type | Description |
+|-------|------|-------------|
+| `id` | `str\|None` | Callback query ID (from `query_id` or `id`) |
+| `chat_id` | `int\|str\|None` | Source chat ID |
+| `from_id` | `int\|None` | User who pressed the button |
+| `msg_id` | `int\|None` | Message ID with the keyboard |
+| `data` | `str` | `callback_data` from the button |
+| `text` | `str` | Original message text or caption |
+| `match` | `re.Match\|None` | Regex match (set by `cb_regex` filter) |
+| `payload` | `tuple\|None` | Parsed payload (set by `cb_payload` filter) |
+| `json_data` | `Any\|None` | Parsed JSON (set by `cb_json` filter) |
 
-Methods: `answer()` (calls `answerCallbackQuery`), `edit()` (edits the originating message).
+Methods: `answer()`, `edit()`.
 
 ### PollObj
 
@@ -71,76 +65,96 @@ Poll update events.
 ```python
 class PollObj:
     __slots__ = ("src", "raw", "app", "id", "question", "closed", "kind")
-
-    def __init__(self, src: str, raw: dict[str, Any], app: Any) -> None:
-        self.src = src
-        self.raw = raw
-        self.app = app
-        self.id = raw.get("poll_id") or raw.get("id")
-        self.question = raw.get("question", "")
-        self.closed = bool(raw.get("is_closed", False))
-        self.kind = raw.get("kind", "poll")
 ```
 
-- `id` — poll ID (`poll_id` from raw or `id` fallback)
-- `question` — poll question text
-- `closed` — `is_closed` flag
-- `kind` — always `"poll"`
+| Field | Type | Description |
+|-------|------|-------------|
+| `id` | `str\|int\|None` | Poll ID |
+| `question` | `str` | Poll question text |
+| `closed` | `bool` | Whether the poll is closed |
+| `kind` | `str` | Always `"poll"` |
 
 ### MemberObj
 
-Chat member status change events (`chat_member` / `my_chat_member`).
+Chat member status change events.
 
 ```python
 class MemberObj:
-    __slots__ = ("src", "raw", "app", "chat_id", "from_id", "user_id", "old", "new", "kind")
-
-    def __init__(self, src: str, raw: dict[str, Any], app: Any) -> None:
-        self.src = src
-        self.raw = raw
-        self.app = app
-        self.chat_id = raw.get("chat_id")
-        self.from_id = raw.get("from_id")
-        self.user_id = raw.get("user_id")
-        self.old = raw.get("old_status")
-        self.new = raw.get("new_status")
-        self.kind = raw.get("kind", "member")
+    __slots__ = ("src", "raw", "app", "chat_id", "from_id",
+                 "user_id", "old", "new", "kind")
 ```
 
-- `old` / `new` — `old_status` / `new_status` from the normalized update
-- `kind` — always `"member"`
+| Field | Type | Description |
+|-------|------|-------------|
+| `chat_id` | `int\|None` | Chat where the change occurred |
+| `from_id` | `int\|None` | User who initiated the change |
+| `user_id` | `int\|None` | Affected user ID |
+| `old` | `str\|None` | Previous status |
+| `new` | `str\|None` | New status |
+| `kind` | `str` | Always `"member"` |
 
-## Typed Bot API Types
+Status values: `"creator"`, `"administrator"`, `"member"`, `"restricted"`, `"left"`, `"kicked"`.
 
-All Bot API types are generated by `tools/gen_botapi.py` and stored in `goygram/api/types.py`. Every type uses `__slots__` and includes `to_dict()` for serialization:
+## Keyboard Types
+
+### Btn
 
 ```python
-class User:
-    __slots__ = ('id', 'is_bot', 'first_name', 'username')
-
-    def __init__(self, id: int, is_bot: bool, first_name: str,
-                 username: str | None = None) -> None:
-        self.id = id
-        self.is_bot = is_bot
-        self.first_name = first_name
-        self.username = username
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "id": dump(self.id),
-            "is_bot": dump(self.is_bot),
-            "first_name": dump(self.first_name),
-            "username": dump(self.username),
-        }
+class Btn:
+    __slots__ = ("text", "data", "url")
 ```
 
-Available types: `User`, `Chat`, `InlineKeyboardButton`, `InlineKeyboardMarkup`, `KeyboardButton`, `ReplyKeyboardMarkup`, `Message`.
+Represents a single button. `to_dict()` outputs `text` + `callback_data`/`url`.
 
-Each type is a lightweight dataclass-like structure — no base class, no metaclass overhead, just typed `__slots__` and a `to_dict()` method.
+### InlineKbd
 
-## dump()
+```python
+class InlineKbd:
+    __slots__ = ("rows",)
+```
 
-The universal serialization helper that recursively traverses objects and calls `.to_dict()`:
+List of button rows. `add_btn(text, data, url, row)`, `add_row(*btns)`. `to_dict()` → `{"inline_keyboard": [[...], ...]}`.
+
+### ReplyKbd
+
+```python
+class ReplyKbd:
+    __slots__ = ("rows", "resize", "once")
+```
+
+Custom keyboard with `resize_keyboard`/`one_time_keyboard` options.
+
+### ForceReply / ReplyGone
+
+```python
+class ForceReply:
+    __slots__ = ("selective", "placeholder")
+class ReplyGone:
+    __slots__ = ("selective",)
+```
+
+## LinkOpts
+
+```python
+class LinkOpts:
+    __slots__ = ("disabled", "url", "small", "large", "above")
+```
+
+Link preview options for messages. Maps to `link_preview_options` in Bot API.
+
+## Bot API Types
+
+Generated by `tools/gen_botapi.py` in `goygram/api/types.py`. All use `__slots__` and `to_dict()`:
+
+- `User` — `id`, `is_bot`, `first_name`, `username`
+- `Chat` — `id`, `type`, `title`, `username`
+- `InlineKeyboardButton` / `InlineKeyboardMarkup`
+- `KeyboardButton` / `ReplyKeyboardMarkup`
+- `Message` — `message_id`, `date`, `chat`, `text`
+
+## The `dump()` Helper
+
+Universal recursive serialization used before JSON encoding:
 
 ```python
 def dump(v: Any) -> Any:
@@ -153,4 +167,21 @@ def dump(v: Any) -> Any:
     return v
 ```
 
-This is used internally before JSON serialization of all Bot API parameters. Dictionaries with `None` values have those keys stripped during dump to avoid sending `null` to the API.
+Dictionaries with `None` values have those keys stripped to avoid sending `null` to the API.
+
+## TL Schema Types
+
+MTProto types in `goygram/tl/schema.py` extend `TlObj`:
+
+```python
+class TlObj:
+    __slots__ = ()
+    cid = 0
+    res = ""
+    def to_dict(self) -> dict: ...
+    def to_bytes(self) -> bytes: ...
+```
+
+Hand-written TL objects: `ResPQ`, `PQInnerData`, `Ping`, `MsgsAck`, `InvokeWithLayer`. Each has a hardcoded `cid` and manual `to_bytes()` serialization. The `REG` dict maps constructor IDs to classes for deserialization.
+
+For dynamic TL serialization at runtime, the Rust extension's `serialize_method()` handles any method defined in the loaded `.tl` schema — no Python-side type definitions needed for standard MTProto calls.

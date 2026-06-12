@@ -1,6 +1,155 @@
 # Error Handling
 
-GoyGram's error handling philosophy is pragmatic: raise exceptions for transport failures, swallow handler errors to keep the dispatcher alive.
+GoyGram has a typed exception hierarchy for RPC errors, a `StopPropagation` mechanism for handler flow control, and per-handler error isolation in the dispatcher.
+
+## Exception Hierarchy
+
+```
+GoyGramError
+├── StopPropagation          ← handler flow control
+├── TransportError
+│   ├── ConnectionClosedError
+│   └── ProxyError
+├── RPCError(code, message)
+│   ├── SeeOtherError (303)
+│   │   ← PHONE_MIGRATE_X, NETWORK_MIGRATE_X, USER_MIGRATE_X, FILE_MIGRATE_X
+│   ├── BadRequestError (400)
+│   │   ├── FloodWaitError(code, message, seconds)
+│   │   ├── UserRestrictedError
+│   │   ├── UserBannedError
+│   │   ├── PhoneCodeInvalidError
+│   │   ├── PhoneCodeExpiredError
+│   │   ├── MessageTooLongError
+│   │   ├── MessageNotModifiedError
+│   │   ├── MessageIdInvalidError
+│   │   ├── PeerIdInvalidError
+│   │   ├── UsernameInvalidError
+│   │   ├── UsernameNotOccupiedError
+│   │   ├── ChatAdminRequiredError
+│   │   ├── ChatNotModifiedError
+│   │   ├── EntityBoundsInvalidError
+│   │   ├── ButtonDataInvalidError
+│   │   ├── InputConstructorInvalidError
+│   │   ├── InputMethodInvalidError
+│   │   ├── FileReferenceExpiredError
+│   │   ├── FilePartInvalidError
+│   │   ├── PersistentTimestampOutdatedError
+│   │   ├── UsersTooFewError
+│   │   ├── UsersTooMuchError
+│   │   ├── UserAlreadyParticipantError
+│   │   ├── UserNotParticipantError
+│   │   ├── PhotoSaveFileInvalidError
+│   │   └── ImageProcessFailedError
+│   ├── UnauthorizedError (401)
+│   │   ├── AuthKeyUnregisteredError
+│   │   ├── SessionPasswordNeededError
+│   │   ├── AuthKeyInvalidError
+│   │   ├── PhoneNumberUnoccupiedError
+│   │   ├── PhoneNumberInvalidError
+│   │   └── PhoneCodeHashEmptyError
+│   ├── ForbiddenError (403)
+│   │   ├── ChatWriteForbiddenError
+│   │   ├── UserBannedInChannelError
+│   │   ├── UserPrivacyRestrictedError
+│   │   ├── UserChannelsTooMuchError
+│   │   ├── UserKickedError
+│   │   ├── MessageDeleteForbiddenError
+│   │   ├── PollVoteRequiredError
+│   │   ├── BroadcastForbiddenError
+│   │   └── ChannelPrivateError
+│   ├── NotFoundError (404)
+│   │   ├── ChannelNotFoundError
+│   │   ├── ChatNotFoundError
+│   │   ├── UserNotFoundError
+│   │   ├── MessageNotFoundError
+│   │   └── FileNotFoundError
+│   ├── NotAcceptableError (406)
+│   │   ├── ChannelTooLargeError
+│   │   ├── FreshChangeAdminsForbiddenError
+│   │   ├── ChannelIdInvalidError
+│   │   └── FilerefUpgradeNeededError
+│   └── InternalServerError (500)
+│       ├── RpcCallFailError
+│       ├── RpcMcGetFailError
+│       └── ApiCallError
+├── TimeoutError
+├── AuthError
+├── CodecError
+└── RustExtError
+```
+
+## RPC Error Factory
+
+Errors are matched by pattern from Telegram's error message strings:
+
+```python
+def rpc_error(code: int, message: str) -> RPCError:
+    # Special: FLOOD_WAIT_X → FloodWaitError with seconds extracted
+    m = re.match(r"^FLOOD_WAIT_(\d+)$", message)
+    if m:
+        return FloodWaitError(code, message, int(m.group(1)))
+
+    # ~80 string patterns → specific exception types
+    for pattern, cls in _ERROR_PATTERNS:
+        if pattern in message:
+            return cls(code, message)
+
+    # Code-based fallback
+    return _CODE_FALLBACK.get(code, RPCError)(code, message)
+```
+
+### Using RPC Errors
+
+```python
+from goygram.errors import FloodWaitError, ChatAdminRequiredError
+
+try:
+    await app.ban_chat_member(chat_id, user_id)
+except FloodWaitError as e:
+    await asyncio.sleep(e.seconds)
+    await app.ban_chat_member(chat_id, user_id)
+except ChatAdminRequiredError:
+    await app.send_msg(chat_id, "I need admin rights to do that")
+```
+
+## StopPropagation
+
+`StopPropagation` is a special exception that stops the handler chain for the current event type:
+
+```python
+from goygram import StopPropagation
+
+@app.on_msg(filt=filters.text)
+async def first(msg):
+    if msg.text == "secret":
+        raise StopPropagation  # stops message handler chain here
+    await msg.reply("Processed")
+
+@app.on_msg(filt=filters.text)
+async def second(msg):
+    # Won't fire if first handler raised StopPropagation
+    await msg.reply("Second handler")
+```
+
+### How StopPropagation Works
+
+In `Disp.one()`, each handler group has a `try/except StopPropagation`:
+
+```python
+for fn in list(self.app.hook):
+    try:
+        await fn(msg)
+    except StopPropagation:
+        return  # exits the entire handler group immediately
+    except Exception as e:
+        self.log.error("Handler failure: %r", e)
+```
+
+Key behavior:
+- `StopPropagation` **only stops the current handler group** (`hook`, `cb_hook`, `poll_hook`, or `member_hook`)
+- It does **not** stop `update_hook` handlers — those run in a separate loop
+- It does **not** affect other event types — a `StopPropagation` in a message handler won't prevent callback handlers from firing
+- It is **not an error** — it's a flow control mechanism
 
 ## Transport Errors
 
@@ -20,42 +169,22 @@ async def req(self, m, data=None):
     return raw["result"]
 ```
 
-All Bot API errors raise `RuntimeError`. The raw response is included in the message.
-
-Special case: HTTP 409 on `getUpdates` (webhook conflict):
-```python
-if r.status == 409 and m == "getUpdates":
-    await self.req("deleteWebhook", {"drop_pending_updates": False})
-    return []  # silently retry
-```
+All Bot API errors raise `RuntimeError`. Special case: HTTP 409 on `getUpdates` auto-clears webhooks and retries silently.
 
 ### MTProto
 
-```python
-# RPC errors
-if cid == 0x2144ca19:  # rpc_error
-    ec = r.i32()
-    em = r.tl_bytes().decode("utf-8", errors="ignore")
-    return {"ok": False, "error_code": ec, "error": em}
+MTProto errors are returned as `{"ok": False, "error_code": ..., "error": ...}` dicts rather than raised. The `_parse_rpc_result` function in `mtproto.py` converts them using `rpc_error_from_dict()`. MTProto connection errors raise `ConnectionClosedError`.
 
-# Connection errors
-if not raw:
-    self._log_socket_close()
-    raise ConnectionError('mt socket closed')
-```
+## Handler Error Isolation
 
-MTProto errors are returned as `{"ok": False, ...}` dicts — not raised. This allows the caller to inspect and handle specific error codes (like `PHONE_MIGRATE_X`).
-
-Connection errors do raise `ConnectionError`, which kills the spin loop and fails all pending futures.
-
-## Handler Errors
-
-The dispatcher wraps every handler call in try/except:
+Every handler call is individually wrapped in try/except:
 
 ```python
 for fn in list(self.app.hook):
     try:
         await fn(msg)
+    except StopPropagation:
+        return
     except Exception as e:
         self.log.error("Handler failure: %r", e)
         await self.bus.push("sys", {
@@ -63,71 +192,40 @@ for fn in list(self.app.hook):
         })
 ```
 
-**One handler's failure never kills the dispatcher or blocks other handlers.** This is deliberate — in production, you don't want a single buggy handler to take down the entire bot.
+One handler's failure never kills the dispatcher or blocks other handlers. Error events are pushed to the bus as `kind: "err"` for observability.
 
 ## Auth Errors
 
-During interactive login:
+During interactive login, errors are handled inline — the flow retries or escalates rather than crashing:
+
+- `PHONE_CODE_INVALID` → reprompt for code
+- `SESSION_PASSWORD_NEEDED` → trigger 2FA/SRP flow
+- `PHONE_MIGRATE_X` → auto-DC migration via `_mt_req_with_migrate()`
+
+## Startup Error Fallbacks
 
 ```python
-if "PHONE_CODE_INVALID" in err or "CODE_INVALID" in err:
-    # Prompt for code again — don't abort
-    continue
-
-if "SESSION_PASSWORD_NEEDED" in err:
-    # Trigger 2FA flow — don't abort
-    ...
-```
-
-Auth errors are handled inline — the flow continues rather than crashing. This is necessary because the terminal UI can't recover from an exception without restarting the entire process.
-
-## Startup Errors
-
-```python
-# DC resolution failure → fallback
+# DC resolution failure → hardcoded fallback
 try:
     dc_map = get_dynamic_dc_config()
     selected = pick_dc_endpoint(dc_map, preferred_dc=2)
-except Exception as e:
+except Exception:
     resolved_host, resolved_port = "149.154.167.50", 443
 
-# Vault decryption failure → fallback to interactive auth
+# Vault decryption failure → interactive auth
 try:
     data = _read_vault(vault, session_name)
-except Exception as e:
-    # Start interactive login flow
+except Exception:
     return await _mt_auth_flow(...)
 ```
 
-Startup errors are resolved by fallback paths — static DC IPs, interactive auth.
+Startup errors resolve through fallback paths — static DC IPs, interactive login.
 
 ## Signal Handling
 
-In `AppCore.run()`:
-
 ```python
-def _instant_exit(signum, frame):
-    print("\nProcess interrupted by user. Exiting...")
-    os._exit(0)
-
 signal.signal(signal.SIGINT, _instant_exit)
 signal.signal(signal.SIGTERM, _instant_exit)
 ```
 
-`os._exit(0)` does an immediate process exit — no cleanup, no finally blocks, no `atexit` handlers. This is fast but brutal. The `finally` block in `run()` still runs for graceful shutdown (via `stop_ev`), but SIGINT/SIGTERM bypass it entirely.
-
-## Exception Hierarchy
-
-There is no typed exception hierarchy. Everything is `RuntimeError`, `ConnectionError`, or `ValueError`. No `GoyGramError`, no `BotAPIError`, no `MTProtoError`.
-
-If you need to distinguish error types, check the string message or status code:
-
-```python
-try:
-    await app.send_msg(chat_id, text)
-except RuntimeError as e:
-    if "403" in str(e):
-        # forbidden
-    elif "400" in str(e):
-        # bad request
-```
+`os._exit(0)` for immediate process exit. The `finally` block in `run()` handles graceful shutdown via `stop_ev`, but SIGINT/SIGTERM bypass it for responsiveness.

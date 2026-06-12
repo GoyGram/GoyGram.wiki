@@ -95,7 +95,15 @@ await self.bus.push("sys", {
 })
 ```
 
-These have `kind: "err"` and `src: "sys"`. They are **not consumed by default** — the dispatcher's `one()` method only handles `"msg"`, `"cb"`, `"poll"`, and `"member"`. Error events accumulate in the queue unless something reads them. This is a known design choice: the framework logs errors via Python's logging system rather than routing them through handlers.
+These have `kind: "err"` and `src: "sys"`. In `Disp.one()`, error events are explicitly routed:
+
+```python
+if kind == "err":
+    self.log.warning("Disp error event: %s", data.get("text", ""))
+    return
+```
+
+They are logged at WARNING level via Python's logging system and then dropped — they don't accumulate in the queue and don't fire any handlers.
 
 ## Internal vs External Push
 

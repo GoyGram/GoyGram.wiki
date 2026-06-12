@@ -1,6 +1,6 @@
 # Dispatcher & Handler Pipeline
 
-The dispatcher (`goygram/core/disp.py`) is the event router. It consumes raw dicts from the bus, wraps them in typed event objects, and fires registered handlers in order.
+The dispatcher (`goygram/core/disp.py`) is the event router. It consumes raw dicts from the bus, wraps them in typed event objects, and fires registered handlers with `StopPropagation` flow control.
 
 ## Dispatcher Implementation
 
@@ -21,7 +21,7 @@ async def consume(self):
         await self.one(pkt)
 ```
 
-Infinite loop: fetch from bus → dispatch. Runs as an asyncio task (`asyncio.create_task(self.disp.consume(), name="disp")`).
+Infinite loop: fetch from bus → dispatch. Runs as an asyncio task.
 
 ### The Router: `one()`
 
@@ -35,42 +35,78 @@ async def one(self, pkt):
 
     kind = data.get("kind")
 
-    if kind == "msg":
-        msg = MsgObj(pkt.get("src", "sys"), data, self.app)
-        for fn in self.app.hook:     # on_msg handlers
-            await fn(msg)
-        for fn in self.app.cmd_hook: # on_cmd handlers
-            await fn(msg)
-        return
-
-    if kind == "poll":
-        poll = PollObj(...)
-        for fn in self.app.poll_hook:
-            await fn(poll)
-        return
-
-    if kind == "cb":
-        cb = CbObj(...)
-        for fn in self.app.cb_hook:
-            await fn(cb)
-        return
-
-    if kind == "member":
-        mem = MemberObj(...)
-        for fn in self.app.member_hook:
-            await fn(mem)
+    if kind == "err":
+        self.log.warning("Disp error event: %s", data.get("text", ""))
         return
 ```
 
+Error events (`kind: "err"`) are logged and dropped — they don't fire handlers.
+
+**Message events:**
+
+```python
+    if kind == "msg":
+        msg = MsgObj(pkt.get("src", "sys"), data, self.app)
+        for fn in list(self.app.hook):          # on_msg handlers
+            try:
+                await fn(msg)
+            except StopPropagation:
+                return
+            except Exception as e:
+                self.log.error("Handler failure: %r", e)
+
+        for fn in list(getattr(self.app, "update_hook", [])):  # on_update handlers
+            try:
+                await fn(msg)
+            except StopPropagation:
+                return
+            except Exception as e:
+                self.log.error("Handler failure: %r", e)
+```
+
+**Callback, Poll, and Member events** follow the same pattern with their respective hook lists — first typed handlers, then `update_hook` catch-all.
+
+## Handler Groups and Execution Order
+
+| Event Kind | Handler Group 1 | Handler Group 2 |
+|-----------|----------------|-----------------|
+| `"msg"` | `hook` (on_msg) | `update_hook` (on_update) |
+| `"cb"` | `cb_hook` (on_cb) | `update_hook` (on_update) |
+| `"poll"` | `poll_hook` (on_poll) | `update_hook` (on_update) |
+| `"member"` | `member_hook` (on_member) | `update_hook` (on_update) |
+
 **Key behavior:**
-1. Message handlers (`hook`) fire FIRST, then command handlers (`cmd_hook`).
-2. Both fire for every message — commands don't suppress regular handlers.
-3. Unknown `kind` values are silently dropped.
-4. Each handler is wrapped in try/except; failures log the error and push an error event to the bus, but **don't stop other handlers**.
+1. Typed handlers fire first, then `update_hook` catch-all handlers
+2. Handlers within each group fire in **registration order**
+3. `StopPropagation` stops the **current group** — it does not stop the next group
+4. A `StopPropagation` from an `on_msg` handler stops the rest of `hook` but `update_hook` still fires
+5. Unknown `kind` values are silently dropped
+
+## StopPropagation Flow Control
+
+```python
+from goygram import StopPropagation
+
+@app.on_msg(filt=filters.text)
+async def guard(msg):
+    if msg.text == "stop":
+        raise StopPropagation
+    await msg.reply("Processing...")
+
+@app.on_msg(filt=filters.text)
+async def second(msg):
+    # Won't fire if guard raised StopPropagation
+    await msg.reply("Second handler")
+
+@app.on_update(filt=filters.update_type("msg"))
+async def catch_all(event):
+    # STILL fires — StopPropagation only stops hook, not update_hook
+    await app.send_msg(event.chat_id, "Caught in update_hook")
+```
+
+`StopPropagation` is caught per handler group loop. It exits the current group but the next group proceeds normally.
 
 ## Event Object Construction
-
-Each event type gets its own typed wrapper:
 
 | Event Kind | Object Class | Source File |
 |-----------|-------------|-------------|
@@ -79,49 +115,38 @@ Each event type gets its own typed wrapper:
 | `"poll"` | `PollObj` | `goygram/types/poll.py` |
 | `"member"` | `MemberObj` | `goygram/types/member.py` |
 
-All objects receive `(src, raw, app)` — the source string, the normalized dict, and a reference to `AppCore` for reply/action methods.
+All objects receive `(src, raw, app)` — the transport source string, the normalized dict, and an `AppCore` reference.
 
-### MsgObj Fields
+## Filter Integration
 
-```python
-class MsgObj:
-    __slots__ = ("src", "raw", "app", "id", "chat_id", "from_id", "text", "is_me")
-
-    def __init__(self, src, raw, app):
-        self.src = src            # "bot" or "mt"
-        self.raw = raw            # original normalized dict
-        self.app = app            # AppCore reference
-        self.id = raw.get("msg_id")
-        self.chat_id = raw.get("chat_id")
-        self.from_id = raw.get("from_id")
-        self.text = str(raw.get("text", ""))
-        self.is_me = bool(raw.get("is_me", False))
-```
-
-`__slots__` is used for memory efficiency — these objects are created for every single message and discarded after handler execution.
-
-### Handler Registration Order
-
-Handlers fire in **registration order**. The `hook`, `cmd_hook`, `cb_hook`, `poll_hook`, and `member_hook` lists maintain insertion order:
+Filters wrap handlers at registration time (in `AppCore.on_msg`, `on_cb`, etc.):
 
 ```python
-self.hook.append(inner)        # on_msg
-self.cmd_hook.append(inner)    # on_cmd
-self.cb_hook.append(fn)        # on_cb
-self.poll_hook.append(fn)      # on_poll
-self.member_hook.append(fn)    # on_member
+def on_msg(self, fn=None, filt=None):
+    def wrap(inner):
+        if filt is None:
+            self.hook.append(inner)
+            return inner
+        async def guarded(msg):
+            if filt(msg):
+                return await inner(msg)
+            return None
+        self.hook.append(guarded)
+        return inner
 ```
 
-There's no priority system, no middleware pipeline, no handler groups. Just ordered lists. If you need ordering guarantees, register handlers in the right order.
+If a filter returns `False`, the handler returns `None` — it doesn't raise `StopPropagation`, so subsequent handlers still run.
 
-### Error Resilience
+## Error Resilience
 
-Each handler call is individually wrapped:
+Every handler call is individually wrapped:
 
 ```python
 for fn in list(self.app.hook):
     try:
         await fn(msg)
+    except StopPropagation:
+        return
     except Exception as e:
         self.log.error("Handler failure: %r", e)
         await self.bus.push("sys", {
@@ -129,7 +154,7 @@ for fn in list(self.app.hook):
         })
 ```
 
-This means one crashing handler never kills the dispatcher or blocks other handlers. The `list()` copy prevents mutation-during-iteration issues if handlers modify the hook list.
+One handler's crash never kills the dispatcher. The `list()` copy prevents issues if handlers modify hook lists during iteration.
 
 ## Lifecycle
 
@@ -141,4 +166,4 @@ tasks.append(asyncio.create_task(self.disp.consume(), name="disp"))
 await self.disp.close()
 ```
 
-`close()` sets `stop_ev`, causing `consume()` to exit its while loop. The task is then cancelled and awaited.
+`close()` sets `stop_ev`, causing `consume()` to exit. The task is then cancelled and awaited.

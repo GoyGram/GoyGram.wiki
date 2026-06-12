@@ -1,10 +1,10 @@
 # Dynamic Method Resolution
 
-GoyGram lets you call **any Telegram Bot API method** without it being explicitly coded. `app.sendDocument(...)`, `app.getChat(...)`, `app.banChatMember(...)` — all work through `__getattr__` magic.
+GoyGram lets you call **any Telegram method** without it being explicitly coded. `app.sendDocument(...)`, `app.getChat(...)`, `app.mt_get_dialogs(...)` — all resolve through `__getattr__` magic and dynamic dispatch.
 
 ## How It Works
 
-### 1. The `__getattr__` Chain
+### The `__getattr__` Chain
 
 When you write `app.sendDocument(...)`, Python can't find `sendDocument` on the `GoyGram` object. The fallback `__getattr__` is called:
 
@@ -19,21 +19,25 @@ Which delegates to `AppCore.__getattr__`:
 ```python
 class AppCore:
     def __getattr__(self, name: str) -> Any:
-        # Priority 1: Check BotAPI typed methods
+        # Priority 1: BotAPI typed methods
         if self.api is not None and hasattr(self.api, name):
             return getattr(self.api, name)
 
-        # Priority 2: Dynamic dispatch for bot or mt methods
-        if (self.bot is not None and not name.startswith("mt_")) or \
-           (self.mt is not None and name.startswith("mt_")):
+        # Priority 2: mt_ prefix → MTProto
+        if name.startswith("mt_") and self.mt is not None:
+            return self._dynamic_method(name)
+
+        # Priority 3: Everything else → Bot API
+        if not name.startswith("mt_") and not name.startswith("_") \
+           and self.bot is not None:
             return self._dynamic_method(name)
 
         raise AttributeError(name)
 ```
 
-### 2. Name Resolution
+### Name Conversion
 
-**Snake_case conversion** happens before the API call:
+**Snake_case → CamelCase** (Bot API):
 
 ```python
 def _bot_method_name(self, name: str) -> str:
@@ -43,103 +47,129 @@ def _bot_method_name(self, name: str) -> str:
     return name
 ```
 
-Examples:
-- `send_document` → `sendDocument`
-- `get_chat_administrators` → `getChatAdministrators`
-- `answer_callback_query` → `answerCallbackQuery`
-- `sendDocument` (no underscores) → `sendDocument` (passed through)
+| Python call | Bot API method |
+|-------------|---------------|
+| `send_document` | `sendDocument` |
+| `get_chat_administrators` | `getChatAdministrators` |
+| `sendDocument` (no underscores) | `sendDocument` (pass-through) |
 
-**MTProto prefix stripping**:
-- `mt_get_dialogs` → `get_dialogs` (the `mt_` prefix is stripped, then the method is routed to MTProto)
+**Snake_case → MTProto namespace.methodName**:
 
-### 3. Dynamic Method Factory
+```python
+def _mt_method_name(self, name: str) -> str:
+    name = name[3:]  # strip "mt_"
+    if "." in name:
+        return name  # already dotted
+    parts = name.split("_")
+    if len(parts) < 2:
+        return name
+    ns = parts[0]
+    rest = parts[1:]
+    return ns + "." + rest[0] + "".join(
+        p[:1].upper() + p[1:] for p in rest[1:]
+    )
+```
+
+| Python call | MTProto action |
+|-------------|---------------|
+| `mt_get_dialogs` | `messages.getDialogs` |
+| `mt_get_chat_full` | `messages.getFullChat` |
+| `mt_get_history` | `messages.getHistory` |
+| `mt_send_message` | `messages.sendMessage` |
+| `mt_messages.sendMessage` | `messages.sendMessage` (pass-through) |
+
+### The Dynamic Method Factory
 
 ```python
 def _dynamic_method(self, name: str):
     async def call(**kw: Any) -> Any:
         if name.startswith("mt_"):
-            return await self.mt_req(name[3:], **kw)
+            return await self.mt_req(self._mt_method_name(name), **kw)
         return await self.bot_req(self._bot_method_name(name), **kw)
     return call
 ```
 
-Every time you call an unknown method, a new async closure is created, calls the right transport, and returns the result. The closure is **not cached** — a fresh one is created per attribute access. This is intentional simplicity over micro-optimization.
+A fresh async closure is created per attribute access — intentionally simple, not cached.
 
-## Static Wrapper Generation
+### BotAPI Layer
 
-For commonly-used methods, GoyGram generates static wrappers at module load time:
-
-```python
-_BOT_WRAP = [
-    "ban_chat_member", "unban_chat_member", "restrict_chat_member",
-    "promote_chat_member", "set_chat_administrator_custom_title",
-    "ban_chat_sender_chat", "unban_chat_sender_chat",
-    "set_chat_permissions", "export_chat_invite_link",
-    "create_chat_invite_link", "edit_chat_invite_link",
-    "revoke_chat_invite_link", "approve_chat_join_request",
-    "decline_chat_join_request", "set_chat_photo",
-    "delete_chat_photo", "set_chat_title", "set_chat_description",
-    "pin_chat_message", "unpin_chat_message",
-    "unpin_all_chat_messages", "leave_chat", "get_chat",
-    # ... and more
-]
-
-_MT_WRAP = [
-    "get_me", "resolve_peer", "get_dialogs", "get_history",
-    "get_messages", "send_reaction", "forward_messages",
-    "copy_messages", "pin_message", "unpin_message",
-    # ... and more
-]
-```
-
-These are bound via `setattr`:
+`BotAPI` (`api/methods.py`) provides another resolution tier with its own `__getattr__`:
 
 ```python
-def _mk_bot(name: str) -> Any:
-    async def fn(self: AppCore, **kw: Any) -> Any:
-        return await self.bot_req(_camel(name), **kw)
-    fn.__name__ = name
-    return fn
-
-for _name in _BOT_WRAP:
-    setattr(AppCore, _name, _mk_bot(_name))
-    setattr(GoyGram, _name, _mk_fac(_name))
+class BotAPI:
+    def __getattr__(self, name: str) -> Any:
+        async def dyn(**kw: Any) -> Any:
+            parts = name.split("_")
+            meth = parts[0] + "".join(
+                x[:1].upper() + x[1:] for x in parts[1:]
+            )
+            return await self.call(meth, **kw)
+        return dyn
 ```
 
-This means commonly-used methods have **direct attribute access** (faster than `__getattr__`) and appear in `dir()` for IDE autocomplete.
+This is only checked when `self.api` is not None — i.e., when a bot token was provided and `BotAPI(self.bot)` was created.
 
 ## Three-Tier Resolution
 
-| Tier | Mechanism | Speed | Examples |
-|------|-----------|-------|----------|
-| 1. Direct attribute | `setattr` at module load | Fastest | `send_msg`, `get_chat`, `mt_get_dialogs` |
-| 2. BotAPI typed | `BotAPI.__getattr__` | Fast | `get_me`, `send_message`, `edit_message_text` |
-| 3. Dynamic dispatch | `_dynamic_method()` closure | Slightly slower | `sendAnimation`, `getUserProfilePhotos`, any method not in tiers 1/2 |
+| Tier | Mechanism | Examples |
+|------|-----------|----------|
+| 1. BotAPI typed | `BotAPI.__getattr__` | `send_message`, `get_me`, `edit_message_text` |
+| 2. AppCore dynamic (Bot) | `_dynamic_method` → `bot_req` | `sendDocument`, `getChat`, `banChatMember` |
+| 3. AppCore dynamic (MT) | `_dynamic_method` → `mt_req` with `mt_` prefix | `mt_get_dialogs`, `mt_send_message` |
 
-## The `help()` Method
+Tier 1 is checked first, then Tier 2, then Tier 3. If nothing matches, `AttributeError` is raised.
 
-```python
-app.help()  # prints DX overview
-```
+## Convenience Methods
 
-Or:
+Hardcoded on `AppCore` — always available via direct attribute access:
 
-```python
-from goygram.utils import print_methods
-print_methods(app)
-```
+| Method | Description |
+|--------|-------------|
+| `send_msg(chat_id, text, ...)` | Send message with transport auto-detection |
+| `help()` | Print developer overview |
+| `stop()` | Signal shutdown |
+| `run()` | Start the application |
+| `bot_req(method, **kw)` | Direct Bot API call |
+| `mt_req(action, **kw)` | Direct MTProto call |
+| `raw_chat(chat_id)` | Strip `bot:`/`mt:` prefix |
+| `via(chat_id, via=None)` | Resolve transport for chat ID |
+| `html(text)` | HTML parse mode dict |
+| `md(text)` | MarkdownV2 parse mode dict |
 
-Prints a list of shortcuts, filters, and dynamic method hints. Useful for exploring what's available.
+### FSM Convenience Methods
+
+| Method | Description |
+|--------|-------------|
+| `set_state(chat_id, user_id, state, data=None, ttl=None)` | Set FSM state |
+| `get_state(chat_id, user_id)` → `str\|None` | Get current state name |
+| `get_state_data(chat_id, user_id)` → `dict\|None` | Get state data copy |
+| `clear_state(chat_id, user_id)` | Remove FSM state |
+
+## Parameter Serialization
+
+### Bot API (`bot_req`)
+
+Keyword arguments with `None` values are stripped. Objects with `to_dict()` are serialized.
+
+### MTProto (`mt_req`)
+
+Keyword arguments with `None` values are stripped. Objects with `to_dict()` are serialized. `api_id` and `api_hash` from the client config are auto-injected if not provided.
 
 ## `__dir__` Augmentation
 
 ```python
 class GoyGram:
     def __dir__(self) -> list[str]:
-        base = set(super().__dir__())
-        base.update({"help", "sendDocument", "getChat",
-                      "getUpdates", "mt_get_dialogs"})
-        return sorted(base)
+        return sorted(set(super().__dir__()) | set(dir(self.core)))
 ```
 
-This ensures common methods show up in IDE autocomplete and `dir(app)`, even though they're caught by `__getattr__`. The `AppCore.__dir__` has the same augmentation.
+`dir(app)` shows the combined attribute set of both `GoyGram` and `AppCore`.
+
+## Introspection
+
+```python
+app.help()                        # pretty DX overview
+print(dir(app))                   # all available attributes
+from goygram.utils import print_methods
+print_methods(app)               # filter catalog + shortcuts
+```

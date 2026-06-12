@@ -16,6 +16,8 @@
 - [Dynamic Method Resolution](Dynamic-Method-Resolution)
 - [Transport Selection Logic](Transport-Selection-Logic)
 - [Type System](Type-System)
+- [FSM State Machine](FSM-State-Machine)
+- [StopPropagation](StopPropagation)
 
 ## Networking
 - [Bot API Transport](Bot-API-Transport)

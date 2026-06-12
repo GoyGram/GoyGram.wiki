@@ -1,144 +1,333 @@
 # Filter System
 
-GoyGram's filter system provides boolean-composable message filters. It's deliberately simple — one dataclass, two built-in filters, and Python's bitwise operators for composition.
+GoyGram's filter system provides **100+ composable filters** for every event type. Filters support boolean operators (`&`, `|`, `~`, `^`, `-`), expression tree introspection, and stateful patterns like `cooldown`, `limit`, and `once`.
 
 ## The Filter Class
 
 ```python
-@dataclass(frozen=True)
+@dataclass
 class Filter:
     fn: Callable[[object], bool]
+    _name: str | None = None
+    _left: Filter | None = field(default=None, repr=False)
+    _right: Filter | None = field(default=None, repr=False)
+    _op: str | None = field(default=None, repr=False)
 
     def __call__(self, event: object) -> bool:
         return bool(self.fn(event))
 
-    def __and__(self, other: "Filter") -> "Filter":
-        return Filter(lambda e: self(e) and other(e))
-
-    def __or__(self, other: "Filter") -> "Filter":
-        return Filter(lambda e: self(e) or other(e))
-
-    def __invert__(self) -> "Filter":
-        return Filter(lambda e: not self(e))
+    def __and__(self, other: Filter) -> Filter: ...
+    def __or__(self, other: Filter) -> Filter: ...
+    def __invert__(self) -> Filter: ...
+    def __xor__(self, other: Filter) -> Filter: ...
+    def __sub__(self, other: Filter) -> Filter: ...
 ```
 
 Key properties:
-- **`frozen=True`**: Filters are immutable. Composition creates new Filter objects.
-- **`fn`**: A callable receiving the event object (usually `MsgObj`) and returning `bool`
-- **Bitwise operators**: `&` (and), `|` (or), `~` (not)
+- **Named filters**: Every built-in filter has a `_name` for debug/explain output
+- **Expression tree**: `_left`, `_right`, `_op` track the composition tree for introspection
+- **Operators**: `&` (AND), `|` (OR), `~` (NOT), `^` (XOR), `-` (AND NOT — `self & ~other`)
 
-## Built-in Filters
+## Filter Introspection
 
-### `text`
+### `explain(event)`
 
-```python
-text = Filter(lambda e: bool(getattr(e, "text", None)))
-```
-
-True if the message has any text content (truthy `text` attribute).
-
-### `me`
+Recursively evaluates a filter tree against a real event and prints the result with ✓/✗ markers:
 
 ```python
-me = Filter(lambda e: bool(
-    getattr(e, "is_me", False) or
-    getattr(e, "from_id", None) == getattr(getattr(e, "app", None), "self_id", object())
-))
+f = filters.text & ~filters.me
+print(f.explain(msg))
+# text: ✓
+# True & ...
+# me: ✗
+# ~False = ✓
+# RESULT: ✓
 ```
 
-True if the message is from the current account. Uses a two-tier check:
-1. If `is_me` is True (set by the transport during normalization)
-2. Falls back to comparing `from_id` against `app.self_id`
+### `tree()`
 
-## Composition Examples
+Renders the filter expression as an ASCII tree:
 
 ```python
-from goygram import filters
-
-# Messages with text that are NOT from me
-smart_filter = filters.text & ~filters.me
-
-# Messages with text OR from me
-another = filters.text | filters.me
-
-# Only messages from me
-only_me = filters.me
-
-# Empty messages (no text)
-no_text = ~filters.text
+f = (filters.text & ~filters.me) | filters.command("start")
+print(f.tree())
+# Or
+#   And
+#     text
+#     Not
+#       me
+#   command(start)
 ```
+
+## Text Filters
+
+| Filter | Description |
+|--------|-------------|
+| `text` | Message has any text content |
+| `command("start", "help")` | Matches commands with `/` or `!` prefix; sets `msg.cmd` and `msg.args` |
+| `regex(r"\d+")` | Text matches regex; sets `msg.match` |
+| `fullmatch(r"\d+")` | Full text matches regex; sets `msg.match` |
+| `findall(r"\w+")` | All regex matches; sets `msg.finds` |
+| `finditer(r"\w+")` | Regex iterator matches; sets `msg.finds` |
+| `split(r"\s+")` | Split text by regex; sets `msg.parts` |
+| `contains("word")` | Text contains substring (case-insensitive by default) |
+| `contains_any("a", "b")` | Text contains any of the substrings |
+| `contains_all("a", "b")` | Text contains all substrings |
+| `startswith("Hello")` | Text starts with prefix |
+| `endswith("!")` | Text ends with suffix |
+| `text_len(min=1, max=100)` | Text length range |
+| `word_count(min=2, max=50)` | Word count range |
+| `line_count(min=1, max=10)` | Line count range |
+| `numeric` | Text is a valid number |
+| `json_text` | Text is valid JSON |
+| `is_language("ru", min_confidence=0.7)` | Language detection |
+
+## Entity Filters
+
+Check for specific Telegram entities in message text or captions:
+
+`has_url`, `has_mention`, `has_hashtag`, `has_cashtag`, `has_email`, `has_phone`, `has_bold`, `has_italic`, `has_code`, `has_pre`, `has_spoiler`, `has_custom_emoji`, `has_blockquote`, `has_underline`, `has_strikethrough`, `has_text_link`, `has_text_mention`, `has_bank_card`, `mentioned`, `has_entity("type")`
+
+```python
+@app.on_msg(filt=filters.has_url)
+async def links(msg): ...
+
+@app.on_msg(filt=filters.has_entity("bold"))
+async def bold_text(msg): ...
+```
+
+## Media Filters
+
+Detect media types and attributes:
+
+**Type detection**: `photo`, `video`, `audio`, `document`, `sticker`, `animation`, `voice`, `video_note`, `location`, `contact`, `venue`, `dice`, `game`, `invoice`, `story`, `giveaway`
+
+**Aggregate**: `media` (any media type), `media_group` (album), `caption` (has caption)
+
+**Attributes**: `media_size(min, max)`, `media_duration(min, max)`, `media_mime("image/png")`, `media_width(min)`, `media_height(max)`, `file_name("doc.pdf")`, `specific_media_group(n)`, `album_len(n)`
+
+```python
+@app.on_msg(filt=filters.photo & filters.caption)
+async def captioned_photo(msg): ...
+
+@app.on_msg(filt=filters.media_size(min=1024*1024))
+async def large_files(msg): ...
+```
+
+## Caption Filters
+
+Filters that operate on media captions (the `caption` field, distinct from `text`):
+
+`caption_regex`, `caption_contains`, `caption_len`
+
+## Chat Filters
+
+| Filter | Matches |
+|--------|---------|
+| `private` | Private chat (user_id > 0) |
+| `group` | Basic group |
+| `supergroup` | Supergroup |
+| `channel` | Channel |
+| `forum` | Forum (supergroup with topics) |
+| `chat_type("private")` | Generic chat type check |
+| `chat(123456789)` | Exact chat ID |
+| `any_chat(111, 222)` | Any of the given chat IDs |
+| `not_chat(111)` | Not in the given chat IDs |
+| `topic(5)` | Message thread / topic ID |
+
+## Sender Filters
+
+| Filter | Matches |
+|--------|---------|
+| `me` | Message from current account |
+| `from_user(123456)` | From specific user ID |
+| `from_any(111, 222)` | From any of the given users |
+| `not_from(111)` | Not from this user |
+| `is_bot` | From a bot |
+| `is_premium` | From premium user |
+| `is_verified` | From verified account |
+| `is_scam` | From scam-flagged account |
+| `is_fake` | From fake-flagged account |
+| `is_support` | From Telegram support |
+| `is_contact` | From saved contact |
+| `is_mutual_contact` | From mutual contact |
+| `lang_code("ru")` | User's language code |
+
+## Message Property Filters
+
+`edited`, `forwarded`, `reply`, `pinned`, `has_protected_content`, `has_media_spoiler`, `via_bot`, `is_topic_message`, `has_markup`, `has_inline_kbd`, `has_reply_kbd`, `has_web_preview`, `silent`, `from_offline`, `effect`, `noforwards`, `views(min)`, `forwards(min)`, `reaction`, `has_sender_name`, `signature`, `message_id`
+
+## Service Message Filters
+
+Detect Telegram service message types:
+
+`service`, `new_chat_members`, `left_chat_member`, `new_chat_title`, `new_chat_photo`, `delete_chat_photo`, `group_created`, `supergroup_created`, `channel_created`, `migrate_to`, `migrate_from`, `pinned_msg`, `connected_website`, `proximity_alert`, `video_chat_started`, `video_chat_ended`, `video_chat_scheduled`, `message_auto_delete_timer`, `successful_payment`, `refunded_payment`, `users_shared`, `chat_shared`, `write_access_allowed`, `boost_added`, `forum_topic_created`, `forum_topic_edited`, `forum_topic_closed`, `forum_topic_reopened`, `general_forum_topic_hidden`, `general_forum_topic_unhidden`, `giveaway_created`, `giveaway_completed`, `giveaway_winners`
+
+## Callback Filters
+
+| Filter | Description |
+|--------|-------------|
+| `cb_data("payload")` | Exact match on `callback_data` |
+| `cb_startswith("page_")` | `callback_data` starts with prefix |
+| `cb_endswith("_confirm")` | `callback_data` ends with suffix |
+| `cb_contains("admin")` | `callback_data` contains substring |
+| `cb_regex(r"page_\d+")` | `callback_data` matches regex; sets `cb.match` |
+| `cb_payload("action", "id")` | Parse `action:id:extra` format; sets `cb.payload` |
+| `cb_json()` | Parse `callback_data` as JSON; sets `cb.json_data` |
+| `cb_kvp("key", "value")` | Parse `key=value\nexpr` format |
+| `cb_from(123456)` | From specific user |
+| `cb_chat(123456)` | In specific chat |
+| `cb_msg(42)` | On specific message |
+| `cb_game` | Game callback |
+| `cb_any` | Any callback query |
+
+## Poll Filters
+
+| Filter | Description |
+|--------|-------------|
+| `poll_filter` | Any poll event |
+| `poll_closed` | Poll just closed |
+| `poll_open` | Poll is still open |
+| `poll_question("What...")` | Question text matches |
+| `poll_contains("word")` | Question contains text |
+| `poll_regex(r"...")` | Question matches regex |
+| `poll_type("regular"|"quiz")` | Poll type |
+| `poll_chat(123456)` | In specific chat |
+| `poll_option(0)` | Specific option voted |
+| `poll_any` | Any poll event |
+| `poll_answer` | Poll answer (not poll creation) |
+
+## Member Filters
+
+| Filter | Description |
+|--------|-------------|
+| `member_joined` | User joined |
+| `member_left` | User left |
+| `member_banned` | User was banned/kicked |
+| `member_unbanned` | User was unbanned |
+| `member_promoted` | User promoted to admin |
+| `member_demoted` | Admin demoted to member |
+| `member_restricted` | User restricted |
+| `member_unrestricted` | User unrestricted |
+| `member_status("administrator")` | Specific status change |
+| `member_chat(123456)` | In specific chat |
+| `member_user(123456)` | Affecting specific user |
+| `member_by(123456)` | Action by specific admin |
+| `member_self` | Affecting the bot/userbot itself |
+| `member_any` | Any member event |
+
+## Cross-Type Filters
+
+| Filter | Description |
+|--------|-------------|
+| `update_type("msg")` | Events of specific kind: `"msg"`, `"cb"`, `"poll"`, `"member"` |
+| `network("bot")` | Events from specific transport: `"bot"` or `"mt"` |
+| `user(123456)` | From specific user ID across all event types |
+
+## FSM State Filters
+
+Filter handlers based on the current FSM state of a chat+user pair:
+
+```python
+from goygram.filters import state, state_any
+
+@app.on_msg(filt=filters.text & state("waiting_name"))
+async def get_name(msg):
+    name = msg.text
+    await app.set_state(msg.chat_id, msg.from_id, "waiting_age", {"name": name})
+    await msg.reply("How old are you?")
+
+@app.on_msg(filt=filters.text & state_any("waiting_age", "waiting_email"))
+async def get_details(msg):
+    ...
+```
+
+- `state("name")` — Only fires if `app.get_state(chat_id, user_id) == "name"`
+- `state_any("a", "b", "c")` — Fires if state is any of the given names
+
+## Composition Operators
+
+| Operator | Method | Description |
+|----------|--------|-------------|
+| `&` | `all_of(f1, f2, ...)` | All filters must pass (AND) |
+| `\|` | `any_of(f1, f2, ...)` | Any filter must pass (OR) |
+| `~` | `invert(f)` | Negate a filter (NOT) |
+| `^` | — | Exclusive OR |
+| `-` | — | AND NOT (`self & ~other`) |
+| — | `none_of(f1, f2)` | No filter passes |
+| — | `at_least(n, f1, f2, ...)` | At least N filters pass |
+| — | `at_most(n, f1, f2, ...)` | At most N filters pass |
+| — | `exactly(n, f1, f2, ...)` | Exactly N filters pass |
+
+## Stateful Filters
+
+Filters that track their own state across invocations:
+
+| Filter | Description |
+|--------|-------------|
+| `once` | Fires exactly once, then never again |
+| `limit(5)` | Fires at most N times total |
+| `every_n(3)` | Fires every Nth matching event |
+| `cooldown(60)` | Fires at most once per N seconds |
+| `throttled(rate=5, per=60)` | At most N events per M seconds |
+
+```python
+# Only handle the first 10 start commands
+@app.on_msg(filt=filters.command("start") & filters.limit(10))
+async def first_ten(msg): ...
+
+# Rate limit spam to 3 messages per 60 seconds
+@app.on_msg(filt=filters.text & filters.throttled(3, 60))
+async def rate_limited(msg): ...
+```
+
+## Utility Filters
+
+| Filter | Description |
+|--------|-------------|
+| `any_filter` | Always passes |
+| `none_filter` | Always fails |
+| `func(callable)` | Wrap any `(event) -> bool` callable |
+| `filter_data(key="value")` | Match raw event dict fields |
+| `if_(condition_filter, then_filter, else_filter)` | Conditional branching |
+| `unless(condition_filter, body_filter)` | `body_filter` fires unless `condition_filter` matches |
 
 ## Using Filters
 
-Filters are passed to `on_msg()`:
+Filters work with all handler decorators:
 
 ```python
-@app.on_msg(filt=filters.text)
-async def text_handler(msg):
-    await msg.reply("Got text!")
-
 @app.on_msg(filt=filters.text & ~filters.me)
-async def not_me_handler(msg):
-    await msg.reply("Message from someone else!")
+async def text_not_me(msg): ...
 
-@app.on_msg(filt=filters.text | filters.me)
-async def text_or_me(msg):
-    await msg.reply("Either text or from me!")
-```
+@app.on_cb(filt=filters.cb_startswith("page_"))
+async def page_cb(cb): ...
 
-## Filter Evaluation
+@app.on_poll(filt=filters.poll_closed & filters.poll_chat(MY_GROUP))
+async def closed_polls(poll): ...
 
-When `filt` is provided to `on_msg`, the handler is wrapped:
+@app.on_member(filt=filters.member_joined)
+async def welcomes(mem): ...
 
-```python
-def on_msg(self, fn=None, filt=None):
-    def wrap(inner):
-        if filt is None:
-            self.hook.append(inner)  # no filter — always fires
-            return inner
-
-        async def guarded(msg):
-            if filt(msg):            # evaluate filter on event
-                return await inner(msg)
-            return None              # filter failed — skip handler
-
-        self.hook.append(guarded)
-        return inner
+@app.on_update(filt=filters.update_type("msg"))
+async def catch_all(event): ...
 ```
 
 ## Custom Filters
 
-Any callable returning `bool` works:
+Any callable `(event) -> bool` wrapped in `Filter()` works:
 
 ```python
-# By chat ID
-only_group = Filter(lambda e: getattr(e, "chat_id", 0) < 0)
+from goygram.filters import Filter
 
-# By text content
-starts_with_slash = Filter(lambda e: getattr(e, "text", "").startswith("/"))
-
-# Combined
-my_commands = starts_with_slash & filters.me
+@app.on_msg(filt=Filter(lambda msg: msg.chat_id == MY_CHANNEL))
+async def my_channel(msg): ...
 ```
 
-## Performance Characteristics
+## Performance Notes
 
 - Filter evaluation is **synchronous** — no async, no I/O
-- Each composed filter creates a closure (lambda) — negligible overhead
-- Filters are evaluated for EVERY incoming message in EVERY registered handler
-- No short-circuiting across handlers — if 10 handlers have the same filter, it's evaluated 10 times
-- No caching of filter results — each handler's filter runs independently
-
-## Filtering vs Command System
-
-Filters and commands are independent dispatch paths:
-
-```
-Message arrives
-    ↓
-hook (on_msg handlers with filters) → all matched handlers fire
-    ↓
-cmd_hook (on_cmd handlers) → all matching command handlers fire
-```
-
-A message can trigger both a filter-based handler AND a command handler. There's no mutual exclusion — if you need commands to suppress message handlers, implement that logic in the handlers themselves.
+- Expression trees build new `Filter` objects at composition time, not at evaluation time
+- Composed filters short-circuit: `f1 & f2` stops at `f1` if it returns `False`
+- The `command` and `regex` filters mutate the event object via `__setattr__` — they set `cmd`/`args` or `match`/`finds`/`parts` on the event for handler use
+- Stateful filters (`once`, `limit`, `cooldown`, `throttled`) maintain internal counters — they are not thread-safe and not serializable
