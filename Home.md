@@ -1,5 +1,9 @@
 Welcome to the **GoyGram** wiki — the complete reference for the ultimate split-brain Telegram framework.
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/GoyGram/GoyGram/main/GoyGram.png" alt="GoyGram Logo" width="650">
+</p>
+
 ## What This Wiki Covers
 
 Every single line of GoyGram is documented here. No hand-waving, no "trust me bro." Just what the bits actually do.
