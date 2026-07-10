@@ -29,4 +29,4 @@ The package includes Rust-backed TL serialization. Install it in the same Python
 
 Do not commit tokens, API hashes, vault files, or generated session material.
 
-Next: [[Quick Start — MTProto Userbot]] or [[Quick Start — Bot API]].
+Next: [[Quick-Start-MTProto-Userbot|Quick start: MTProto userbot]] or [[Quick-Start-Bot-API|Quick start: Bot API]].

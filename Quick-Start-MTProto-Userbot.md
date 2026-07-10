@@ -31,4 +31,4 @@ Send `/ping` or `!ping` from the authorized account. `filters.me` limits this ha
 
 Call `app.stop()` from a handler or cancel the task to end `app.run()` cleanly.
 
-See [[Sessions and Authentication]], [[Handlers and Updates]], and [[MTProto Calls]].
+See [[Sessions-and-Authentication|Sessions and authentication]], [[Handlers-and-Updates|Handlers and updates]], and [[MTProto-Calls|MTProto calls]].
