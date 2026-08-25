@@ -2,7 +2,7 @@
 
 ![GoyGram logo](https://raw.githubusercontent.com/GoyGram/GoyGram/main/GoyGram.png)
 
-GoyGram is an asynchronous Python library for Telegram bots and MTProto userbots.
+GoyGram is an asynchronous Python framework for Telegram bots and MTProto userbots.
 
 It gives you one application object, handlers for incoming events, filters, Bot API calls, and MTProto calls. Choose the connection type that matches your program:
 
@@ -41,4 +41,4 @@ These are two different Telegram interfaces. A bot token is for Bot API. `api_id
 
 Never put a bot token, API hash, session file, auth key, or vault file in GitHub issues, source code, or logs.
 
-For the current release and platform details, use the [GitHub repository](https://github.com/GoyGram/GoyGram). The documentation explains how to use the library; build and release details belong in the repository.
+For the current release, see the [GitHub repository](https://github.com/GoyGram/GoyGram). This Wiki and the documentation site explain how to use the framework.
