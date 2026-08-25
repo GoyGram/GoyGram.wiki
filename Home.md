@@ -11,36 +11,6 @@ It gives you one application object, handlers for incoming events, filters, Bot 
 
 These are two different Telegram interfaces. A bot token is for Bot API. `api_id` and `api_hash` are for MTProto.
 
-## Install
-
-```bash
-python -m pip install goygram
-```
-
-GoyGram requires Python 3.11 or newer.
-
-## Your first bot
-
-```python
-import asyncio
-from goygram import GoyGram
-
-app = GoyGram(bot_token="YOUR_BOT_TOKEN")
-
-@app.on_cmd("start")
-async def start(msg):
-    await msg.reply("Hello from GoyGram")
-
-if __name__ == "__main__":
-    asyncio.run(app.run())
-```
-
-Run it with:
-
-```bash
-python bot.py
-```
-
 ## Learn by example
 
 - [[Installation]]
