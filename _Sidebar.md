@@ -4,6 +4,8 @@
 - [[Installation]]
 - [[Quick-Start-Bot-API|Quick start: Bot API]]
 - [[Quick-Start-MTProto-Userbot|Quick start: MTProto userbot]]
+- [[Writing-Code|How to write GoyGram code]]
+- [[Bytes-and-TL|How GoyGram handles bytes and TL]]
 
 ## Fundamentals
 
