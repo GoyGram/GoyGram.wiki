@@ -11,6 +11,7 @@
 
 - [[GoyGram-Client-Reference|Client reference]]
 - [[Handlers-and-Updates|Handlers and updates]]
+- [[Update-Reference|Update reference]]
 - [[Event-Objects|Event objects]]
 - [[Filters]]
 - [[Bot-API-Calls|Bot API calls]]
