@@ -44,6 +44,8 @@ Use `app.help()` to print the available helper surface. Use `app.core.mt.resolve
 - `app.raw_chat(chat_id)` removes a `bot:`/`mt:` prefix when present;
 - `app.via(chat_id, via=None)` selects the configured transport;
 - `await app.download_file(file_id, destination=None)` downloads a Bot API file;
+- `await app.upload_file(source, **kw)` delegates chunked MTProto upload;
+- `await app.send_msg(chat_id, text, via=None, reply_to=None, kbd=None, **kw)` sends through the selected transport;
 - `app.set_state(...)`, `app.get_state(...)`, `app.get_state_data(...)`, and `app.clear_state(...)` manage lightweight FSM state.
 
 ## MTProto transport primitives

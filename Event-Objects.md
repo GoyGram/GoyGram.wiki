@@ -33,7 +33,13 @@ Use `msg["field"]` when a missing field should raise `KeyError`. `msg.to_dict()`
 Convenience methods:
 
 - `await msg.reply(text, kbd=None, topic_id=None, link_options=None, **kw)` replies in the same chat;
-- `await msg.delete()` deletes this message;
+- `await msg.respond(text, **kw)` sends a new message without replying to the source;
+- `await msg.edit(text, **kw)` edits the source message;
+- `await msg.forward_to(chat_id, **kw)` forwards the source message;
+- `await msg.pin(disable_notification=False, **kw)` and `await msg.unpin(**kw)` manage pin state;
+- `await msg.react(reaction, **kw)` sends a reaction;
+- `await msg.download(destination=None)` downloads Bot API media when a `file_id` is available;
+- `await msg.delete()` deletes this message.
 - `msg.net()` returns the source transport.
 
 ## `CbObj`

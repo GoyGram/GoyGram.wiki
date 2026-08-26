@@ -6,6 +6,7 @@
 - [[Quick-Start-MTProto-Userbot|Quick start: MTProto userbot]]
 - [[Writing-Code|How to write GoyGram code]]
 - [[Bytes-and-TL|How GoyGram handles bytes and TL]]
+- [[MTProto-Message-Format|MTProto message format]]
 
 ## Fundamentals
 
