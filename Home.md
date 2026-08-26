@@ -2,43 +2,33 @@
 
 ![GoyGram logo](https://raw.githubusercontent.com/GoyGram/GoyGram/main/GoyGram.png)
 
-GoyGram is an asynchronous Python framework for Telegram bots and MTProto userbots.
+GoyGram is an asynchronous Python framework for Telegram.
 
-It gives you one application object, handlers for incoming events, filters, Bot API calls, and MTProto calls. Choose the connection type that matches your program:
+It can run a bot or connect to Telegram as a user account. Pick the one you need:
 
-- **Bot API** is the normal choice for a Telegram bot. Telegram sends updates over HTTPS.
-- **MTProto** is the choice for a user account. The application connects to Telegram as that account.
+- **Bot API** — use this for a normal Telegram bot created with BotFather.
+- **MTProto** — use this when your program must work as your Telegram account.
 
-These are two different Telegram interfaces. A bot token is for Bot API. `api_id` and `api_hash` are for MTProto.
-
-## Learn by example
+## Start here
 
 - [[Installation]]
-- [[Quick-Start-Bot-API|Quick start: Bot API]]
-- [[Quick-Start-MTProto-Userbot|Quick start: MTProto userbot]]
-- [[Writing-Code|Writing GoyGram code]]
-- [[Handlers-and-Updates|Handlers and updates]]
-- [[Filters]]
-- [[Keyboards-Formatting-and-State|Keyboards and state]]
-- [[Files-and-Media|Files and media]]
+- [[Quick-Start-Bot-API|Build a bot]]
+- [[Quick-Start-MTProto-Userbot|Connect a user account]]
 
-## MTProto
+## Next steps
 
-- [[Sessions-and-Authentication|Sessions and authentication]]
-- [[Configuration-and-Transports|Configuration and transports]]
-- [[MTProto-Calls|MTProto calls]]
-- [[MTProto-Message-Format|MTProto message format]]
-- [[Bytes-and-TL|Bytes and TL data]]
+- [[Writing-Code|Write handlers]]
+- [[Filters|Choose which messages to handle]]
+- [[Keyboards-Formatting-and-State|Add buttons and state]]
+- [[Files-and-Media|Send files and photos]]
 
-## Reference
+## When you need the details
 
 - [[GoyGram-Client-Reference|Client reference]]
 - [[Event-Objects|Event objects]]
 - [[Bot-API-Calls|Bot API calls]]
-- [[Errors-Logging-and-Troubleshooting|Errors and troubleshooting]]
+- [[MTProto-Calls|MTProto calls]]
+- [[Sessions-and-Authentication|Sessions and authentication]]
+- [[FAQ]]
 
-## Security
-
-Never put a bot token, API hash, session file, auth key, or vault file in GitHub issues, source code, or logs.
-
-For the current release, see the [GitHub repository](https://github.com/GoyGram/GoyGram). This Wiki and the documentation site explain how to use the framework.
+The [GitHub repository](https://github.com/GoyGram/GoyGram) contains the source code and issue tracker. Keep bot tokens, API credentials, session files, and vault files private.
