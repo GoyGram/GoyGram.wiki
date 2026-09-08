@@ -1,19 +1,21 @@
 # Event Objects
 
-GoyGram keeps event objects small. The original normalized dictionary is available as `raw`; fields that are not copied into the small fast path remain available through lazy lookup.
+GoyGram uses one dynamic `Obj` for every event kind. The normalized dictionary is available as `raw`; fields that are not copied into the fast path remain available through lazy attribute lookup, `.get()`, and `[]`.
 
-## `MsgObj`
+`MsgObj`, `CbObj`, `PollObj`, `MemberObj`, `UpdateObj`, and `InlineObj` are all aliases of the same `goygram.types.Obj`. There is no per-kind class and no model registry — the object is shaped by the event it carries, and `kind` (`"msg"`, `"cb"`, `"poll"`, `"member"`, `"inline"`, `"update"`, `"edit"`) tells the dispatch layer which path to use.
 
-Every message event has these common fields:
+## Common fields
+
+Every event object has these attributes:
 
 - `src`: `"mt"` or `"bot"`;
 - `raw`: the complete normalized update and, for MTProto, the original decoded update;
 - `app`: the owning `GoyGram` instance;
-- `id` and `msg_id`: Telegram message ID;
-- `chat_id`, `from_id`, `text`, and `is_me`;
-- `cmd`, `args`, `match`, `finds`, and `parts` when a parsing filter populated them.
+- `id`, `chat_id`, `from_id`, `msg_id`, and `kind`;
+- `text`, `data`, `query`, `cmd`, `args`, and `match` where the event provides them;
+- `inline_message_id` for callbacks that arrive from an inline-mode message.
 
-Message fields that vary by update type are available without a model registry or a large object allocation:
+Event fields that vary by update type are available without a model registry or a large object allocation:
 
 ```python
 @app.on_msg
@@ -30,7 +32,33 @@ async def inspect(msg):
 
 Use `msg["field"]` when a missing field should raise `KeyError`. `msg.to_dict()` returns the normalized raw dictionary without copying it.
 
-Convenience methods:
+## Inline mode and callbacks
+
+Inline-mode messages do not live in a chat the bot can address with `chat_id` + `message_id`. Telegram identifies them with `inline_message_id`, and `Obj` keeps it as a first-class field:
+
+```python
+@app.on_inline
+async def inline_results(e):
+    await e.answer(results=[
+        e.article("r1", "Title", "text", kbd=[
+            [{"text": "Press", "callback_data": "go"}],
+        ]),
+    ])
+
+@app.on_cb
+async def button(cb):
+    if cb.inline_message_id is not None:
+        await cb.edit("edited in the inline message")
+    await cb.answer()
+```
+
+`e.article()` puts `reply_markup` at the result level where the Bot API expects it, and wraps a raw list of button rows into `{"inline_keyboard": ...}` for you.
+
+`await cb.edit(text, kbd=None, **kw)` edits the message the button is attached to: through `inline_message_id` for inline messages, or through `chat_id` + `message_id` for regular messages. If no Bot API client is configured, `edit()` raises `RuntimeError` instead of silently doing nothing.
+
+`await cb.answer(text=None, alert=False, url=None, cache_time=0)` answers the callback. For inline queries, `await e.answer(results=[...], cache_time=0)` answers the inline query itself.
+
+## Message convenience methods
 
 - `await msg.reply(text, kbd=None, topic_id=None, link_options=None, **kw)` replies in the same chat;
 - `await msg.respond(text, **kw)` sends a new message without replying to the source;
@@ -42,24 +70,13 @@ Convenience methods:
 - `await msg.delete()` deletes this message.
 - `msg.net()` returns the source transport.
 
-## `CbObj`
+## Member transitions
 
-Callback-query fields are `src`, `raw`, `app`, `id`, `chat_id`, `from_id`, `msg_id`, `data`, `text`, `match`, `payload`, and `json_data`. Any additional callback fields are available through attributes, `.get()`, or `[]`.
+Member events expose `old` and `new` statuses (`old_status` / `new_status` in the raw payload), plus `user_id` and `chat_id`. The complete member objects, privileges, custom title, and transition details remain in `raw` and are available through lazy attributes and `.get()`.
 
-- `await cb.answer(text=None, alert=False, url=None, cache_time=0)` answers the callback;
-- `await cb.edit(text, kbd=None, **kw)` edits the source Bot API message.
+## `on_update`
 
-## `PollObj`
-
-Poll fields are `src`, `raw`, `app`, `id`, `question`, `closed`, and `kind`. Poll-specific fields such as options, votes, correct answers, explanations, and poll-answer users remain in `raw` and are available through lazy attributes and `.get()`.
-
-## `MemberObj`
-
-Member fields are `src`, `raw`, `app`, `chat_id`, `from_id`, `user_id`, `old`, `new`, and `kind`. The complete member objects, privileges, custom title, and transition details remain in `raw` and are available through lazy attributes and `.get()`.
-
-## `UpdateObj`
-
-`on_update` receives `UpdateObj` for every structured event, including messages, edits, callbacks, polls, members, and updates without a specialized object. It preserves the constructor name and full raw payload:
+`on_update` receives the same `Obj` for every structured event, including messages, edits, callbacks, polls, members, and updates without a specialized kind. It preserves the constructor name and full raw payload:
 
 ```python
 @app.on_update

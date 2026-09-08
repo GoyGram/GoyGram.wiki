@@ -30,6 +30,7 @@
 
 - [[Configuration-and-Transports|Configuration and transports]]
 - [[Architecture-and-Runtime-Behavior|Architecture and runtime behavior]]
+- [[Benchmarks|Benchmarks]]
 - [[Errors-Logging-and-Troubleshooting|Errors, logging and troubleshooting]]
 - [[Migration-and-Compatibility|Migration and compatibility]]
 - [[FAQ|FAQ]]
