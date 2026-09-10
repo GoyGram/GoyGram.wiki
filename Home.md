@@ -26,6 +26,7 @@ It can run a bot or connect to Telegram as a user account. Pick the one you need
 
 - [[GoyGram-Client-Reference|Client reference]]
 - [[Sugar-API|Sugar API: formatting, media sends, new filters]]
+- [[Rich-API|Rich messages: in-message buttons, blocks, html entities]]
 - [[Event-Objects|Event objects]]
 - [[Bot-API-Calls|Bot API calls]]
 - [[MTProto-Calls|MTProto calls]]

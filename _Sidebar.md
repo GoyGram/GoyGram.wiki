@@ -21,6 +21,8 @@
 ## Build bot features
 
 - [[Keyboards-Formatting-and-State|Keyboards, formatting and state]]
+- [[Rich-API|Rich messages: in-message buttons]]
+- [[Sugar-API|Sugar API helpers]]
 - [[Sessions-and-Authentication|Sessions and authentication]]
 - [[Polling-and-Membership|Polls and membership updates]]
 - [[Files-and-Media|Files and media]]
