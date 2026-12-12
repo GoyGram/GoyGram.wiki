@@ -8,9 +8,11 @@ Create `bot.py`:
 
 ```python
 import asyncio
+import os
+
 from goygram import GoyGram
 
-app = GoyGram(bot_token="YOUR_BOT_TOKEN")
+app = GoyGram(bot_token=os.environ["TELEGRAM_BOT_TOKEN"])
 
 @app.on_cmd("start")
 async def start(msg):
@@ -68,7 +70,7 @@ The `F` magic filter builds the same conditions from attribute paths:
 ```python
 from goygram.filters import F
 
-@app.on_msg(filt=F.text == "hi" & ~F.is_me)
+@app.on_msg(filt=(F.text == "hi") & ~F.is_me)
 async def only_hi(msg):
     await msg.reply("hi back")
 ```
@@ -79,11 +81,13 @@ After a `command` filter matches, `msg.cmd` holds the command name and `msg.args
 
 ```python
 import asyncio
+import os
+
 from goygram import GoyGram
 
 app = GoyGram(
-    api_id=YOUR_API_ID,
-    api_hash="YOUR_API_HASH",
+    api_id=int(os.environ["TELEGRAM_API_ID"]),
+    api_hash=os.environ["TELEGRAM_API_HASH"],
     session_name="main",
 )
 
@@ -99,8 +103,8 @@ On the first run, GoyGram asks for the phone number, Telegram login code, and th
 ## 6. Call Bot API methods
 
 ```python
-await app.get_chat(chat_id=123456789)
-await app.send_document(chat_id=123456789, document=file_object)
+await app.getChat(chat_id=123456789)
+await app.send_message(chat_id=123456789, text="Hello")
 await app.set_my_commands(commands=[])
 ```
 
@@ -108,13 +112,13 @@ Bot API names can be written in snake case. Bot API and MTProto are different in
 
 ## 7. Enable complete IDE autocomplete
 
-GoyGram resolves Telegram methods dynamically at runtime. Generate local stubs once after installation so VS Code, PyCharm, basedpyright, and other type-aware editors can see the same surface:
+GoyGram resolves methods dynamically and ships typing stubs for known arguments and return shapes. Use the published stubs in your normal project environment. If you intentionally need to regenerate against newer Telegram schemas, run:
 
 ```bash
 python -m goygram.stubgen
 ```
 
-The generator reads the current MTProto and Bot API schemas and writes `client.pyi` plus `telegram.py` next to the installed package. The editor then completes direct dynamic calls such as `app.messages_send_message(...)` and `app.send_message(...)`, all `mt_` aliases, and method-specific `mt_req()` or `bot_req()` arguments. Unknown keyword arguments are reported before runtime. Regenerate after upgrading GoyGram or when Telegram publishes new methods. This path works on Python 3.13 and newer.
+For Bot API, start with `app.send_message(...)`. For the direct MTProto equivalent, use `app.mt_messages_send_message(...)` with TL fields including `random_id`, or use `app.send_msg(..., via="mtproto")` to fill the request for you. Known keyword mistakes can be caught by a type checker; `dev_validate=True` adds optional runtime checking for known Bot API methods.
 
 ## 8. Handle errors
 
@@ -138,4 +142,4 @@ Do not print tokens, vault files, or authentication keys.
 6. If the handler changes state, test restart and state cleanup.
 7. Reuse the application client instead of opening a new network client per message.
 
-More detail: [handlers and updates](Handlers-and-Updates), [filters](Filters), [events](Event-Objects), and [client reference](GoyGram-Client-Reference).
+More detail: [handlers and updates](https://github.com/GoyGram/GoyGram/wiki/Handlers-and-Updates), [filters](https://github.com/GoyGram/GoyGram/wiki/Filters), [events](https://github.com/GoyGram/GoyGram/wiki/Event-Objects), and [client reference](https://github.com/GoyGram/GoyGram/wiki/GoyGram-Client-Reference).
