@@ -1,20 +1,18 @@
 # Bot API Calls
 
-GoyGram maps snake_case attributes to Telegram Bot API camelCase methods:
+Configure `GoyGram(bot_token=...)` to enable Bot API methods. The ordinary dynamic calls use Telegram's keyword names and return the unwrapped `result` on success:
 
 ```python
-await app.send_message(chat_id=123, text="Hello")
-await app.delete_message(chat_id=123, message_id=456)
+sent = await app.send_message(chat_id=chat_id, text="Hello")
+await app.delete_message(chat_id=chat_id, message_id=sent["message_id"])
 ```
 
-The examples above call `sendMessage` and `deleteMessage`. Keyword arguments with `None` values are omitted. Returned values are the API response as provided by the transport.
+Official lower camel case also works: `app.sendMessage(...)` calls the same endpoint. When a snake-case name is already a GoyGram convenience helper, the official name is the unambiguous way to call that endpoint. For example, `app.getChat(chat_id=chat_id)` is Bot API only, while `app.get_chat(chat_id, via="api")` is a convenience helper with caching and routing.
 
-Use `await app.bot_req("sendMessage", chat_id=123, text="Hello")` when you need an explicit Bot API method name.
+## Choosing the transport
 
-## Transport selection
+`send_message(...)` is a Bot API method. The separate helper `send_msg(chat_id, text, via="api")` accepts a transport override; the direct Bot API method does not. Prefixes such as `"bot:123"` work with the routing helpers, not as Telegram chat IDs in direct calls.
 
-Dynamic Bot API methods are available only when `bot_token` configured the Bot API transport. If both transports are configured, an unprefixed dynamic method is Bot API; MTProto calls must start with `mt_`.
+For development, `GoyGram(bot_token=..., dev_validate=True)` validates parameters of known Bot API methods before sending a request. This is separate from editor type checking, and it is off by default.
 
-For message helpers, pass `bot:123` or `mt:123` as a chat ID when selecting a transport matters.
-
-Bot API coverage is dynamic: a method does not need a generated Python wrapper. Use Telegram's official Bot API documentation for method-specific parameters and responses.
+See the [Telegram Bot API reference](https://core.telegram.org/bots/api) for endpoint parameters and [Configuration and transports](https://github.com/GoyGram/GoyGram/wiki/Configuration-and-Transports) for hybrid routing.
