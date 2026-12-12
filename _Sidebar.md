@@ -1,38 +1,38 @@
 ## GoyGram
 
-- [[Home|Overview]]
+- [[Overview|Home]]
 - [[Installation]]
-- [[Quick-Start-Bot-API|Quick start: Bot API]]
-- [[Quick-Start-MTProto-Userbot|Quick start: MTProto userbot]]
-- [[Writing-Code|How to write GoyGram code]]
-- [[Bytes-and-TL|How GoyGram handles bytes and TL]]
-- [[MTProto-Message-Format|MTProto message format]]
+- [[Quick start: Bot API|Quick-Start-Bot-API]]
+- [[Quick start: MTProto userbot|Quick-Start-MTProto-Userbot]]
+- [[How to write GoyGram code|Writing-Code]]
+- [[How GoyGram handles bytes and TL|Bytes-and-TL]]
+- [[MTProto message format|MTProto-Message-Format]]
 
 ## Fundamentals
 
-- [[GoyGram-Client-Reference|Client reference]]
-- [[Handlers-and-Updates|Handlers and updates]]
-- [[Update-Reference|Update reference]]
-- [[Event-Objects|Event objects]]
+- [[Client reference|GoyGram-Client-Reference]]
+- [[Handlers and updates|Handlers-and-Updates]]
+- [[Update reference|Update-Reference]]
+- [[Event objects|Event-Objects]]
 - [[Filters]]
-- [[Bot-API-Calls|Bot API calls]]
-- [[MTProto-Calls|MTProto calls]]
+- [[Bot API calls|Bot-API-Calls]]
+- [[MTProto calls|MTProto-Calls]]
 
 ## Build bot features
 
-- [[Keyboards-Formatting-and-State|Keyboards, formatting and state]]
-- [[Rich-API|Rich messages: in-message buttons]]
-- [[Sugar-API|Sugar API helpers]]
-- [[Sessions-and-Authentication|Sessions and authentication]]
-- [[Polling-and-Membership|Polls and membership updates]]
-- [[Files-and-Media|Files and media]]
-- [[Scheduling-and-Background-Work|Scheduling and background work]]
+- [[Keyboards, formatting and state|Keyboards-Formatting-and-State]]
+- [[Rich messages: in-message buttons|Rich-API]]
+- [[Sugar API helpers|Sugar-API]]
+- [[Sessions and authentication|Sessions-and-Authentication]]
+- [[Polls and membership updates|Polling-and-Membership]]
+- [[Files and media|Files-and-Media]]
+- [[Scheduling and background work|Scheduling-and-Background-Work]]
 
 ## Reference
 
-- [[Configuration-and-Transports|Configuration and transports]]
-- [[Architecture-and-Runtime-Behavior|Architecture and runtime behavior]]
+- [[Configuration and transports|Configuration-and-Transports]]
+- [[Architecture and runtime behavior|Architecture-and-Runtime-Behavior]]
 - [[Benchmarks|Benchmarks]]
-- [[Errors-Logging-and-Troubleshooting|Errors, logging and troubleshooting]]
-- [[Migration-and-Compatibility|Migration and compatibility]]
+- [[Errors, logging and troubleshooting|Errors-Logging-and-Troubleshooting]]
+- [[Migration and compatibility|Migration-and-Compatibility]]
 - [[FAQ|FAQ]]
