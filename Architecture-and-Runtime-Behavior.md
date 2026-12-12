@@ -22,3 +22,5 @@ The MTProto layer initializes TL schema data through the Rust extension and sche
 ## Data-center routing
 
 MTProto without an explicit host queries dynamic data-center configuration and selects DC 2. A built-in endpoint is used only as a fallback if this lookup fails. A loaded vault can subsequently select its saved data center.
+
+See [Project modules and public API](https://github.com/GoyGram/GoyGram/wiki/Project-Modules-and-Public-API) for responsibilities and import boundaries, and [Middleware and dispatch](https://github.com/GoyGram/GoyGram/wiki/Middleware-and-Dispatch) for execution order and queue configuration.
