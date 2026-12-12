@@ -30,7 +30,7 @@ Call `app.stop()`. `await app.run()` then closes transports, stops FSM cleanup, 
 
 ## Where is conversation state stored?
 
-In memory, keyed by `(chat_id, user_id)`. It is lost on process restart. Use `set_state`, `get_state`, `get_state_data`, and `clear_state`; optional TTL removes stale entries. See [[Keyboards-Formatting-and-State|Keyboards, formatting and state]].
+The default FSM is in memory and is keyed by `(chat_id, user_id)`. Use `SQLiteStorage` or another async storage with `fsm_storage=` if state needs to survive a restart. See [Keyboards, formatting, and state](https://github.com/GoyGram/GoyGram/wiki/Keyboards-Formatting-and-State).
 
 ## A Telegram API call fails. What should I inspect first?
 
