@@ -24,8 +24,10 @@ await app.get_me()
 MTProto calls use `mt_`, an underscore namespace separator, and snake case for the rest:
 
 ```python
-await app.mt_users_get_full_user(id="me")
-await app.mt_messages_get_history(peer="me", limit=10)
+await app.mt_users_get_full_user(id={"_": "inputUserSelf"})
+
+async for message in app.iter_history("me", limit=10, via="mtproto"):
+    print(message.get("id"))
 ```
 
 Do not depend on generated per-method wrapper classes. Use [[Bot-API-Calls]] or [[MTProto-Calls]] for the conversion rules.
