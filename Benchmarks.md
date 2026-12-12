@@ -1,6 +1,6 @@
 # Benchmarks
 
-Use the [benchmark report in the repository](https://github.com/GoyGram/GoyGram/blob/main/benchmarks/README.md) for workload definitions, charts, versions and raw data. The report labels the release tested in each run. Do not read the archived 0.8.37 results as a measurement of 0.8.41.
+Use the [benchmark report in the repository](https://github.com/GoyGram/GoyGram/blob/main/benchmarks/README.md) for workload definitions, charts, versions and raw data. The report labels the release tested in each run. Historical numbers describe the release shown in the report, not GoyGram 1.0.0.
 
 The workloads answer different questions:
 
