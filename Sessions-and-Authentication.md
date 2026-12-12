@@ -30,7 +30,7 @@ By default the encryption key is derived from the machine ID. GoyGram warns on t
 
 ## Convert an older session before upgrading
 
-The main branch opens GGV3 vaults, not GGV1 or GGV2. Back up the original, and use GoyGram 0.8.42 in an isolated virtual environment if you need to convert an older GoyGram vault.
+GoyGram 1.0.0 opens GGV3 vaults, not GGV1 or GGV2. Back up the original, and use GoyGram 0.8.42 in an isolated virtual environment if you need to convert an older GoyGram vault.
 
 For an older encrypted vault, use the original machine and key configuration. If the old setup used a different session name from the filename, pass that exact value as `name=` to `Session.load`. Read the original and write a separate destination:
 
