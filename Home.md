@@ -9,6 +9,8 @@ It can run a bot or connect to Telegram as a user account. Pick the one you need
 - **Bot API** — use this for a normal Telegram bot created with BotFather.
 - **MTProto** — use this when your program must work as your Telegram account.
 
+**Current stable release: 1.0.0.** [Install it](https://github.com/GoyGram/GoyGram/wiki/Installation) or read the [upgrade guide](https://github.com/GoyGram/GoyGram/wiki/Migration-and-Compatibility) if you are coming from the beta.
+
 ## Start here
 
 - [Installation](https://github.com/GoyGram/GoyGram/wiki/Installation)
