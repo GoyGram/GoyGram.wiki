@@ -9,7 +9,7 @@ python -m pip install goygram==0.8.41
 python -c "from importlib.metadata import version; print(version('goygram'))"
 ```
 
-On Windows, activate with `.venv\Scripts\Activate.ps1` in PowerShell, or use `.venv\Scripts\python.exe` directly. Use [the PyPI file list](https://pypi.org/project/goygram/0.8.41/#files) to check the available `cp313-abi3` wheels for your platform.
+On Windows, activate with `.\.venv\Scripts\Activate.ps1` in PowerShell, or use `.\.venv\Scripts\python.exe` directly. Use [the PyPI file list](https://pypi.org/project/goygram/0.8.41/#files) to check the available `cp313-abi3` wheels for your platform.
 
 ## Which install do I need?
 
