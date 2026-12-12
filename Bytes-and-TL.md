@@ -2,7 +2,7 @@
 
 This page explains the bytes used on the main low-level path: Telegram TL data inside an MTProto message.
 
-It does not pretend to describe every byte in the whole project. It describes each important field that the codec reads and writes.
+For ordinary application code, send TL dictionaries through the [MTProto client](https://github.com/GoyGram/GoyGram/wiki/MTProto-Calls). The generated Python types in `goygram.telegram` describe their shape. When reading the source, `goygram.protocol.tl_core` contains the low-level binary primitives and codec glue; it is a distinct layer from the generated type definitions.
 
 ## What is a byte?
 
