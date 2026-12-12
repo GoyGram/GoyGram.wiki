@@ -24,7 +24,7 @@ reply = await app.mt_messages_get_history(
 )
 ```
 
-`mt_messages_getHistory` is the exact-name variant of the same call. Explicit `mt_req("namespace.method", **fields)` is useful when the TL method name is computed at runtime; it is not required to call known methods.
+Use snake case for generated Python methods. Use `mt_req("namespace.method", **fields)` if the TL method name is computed at runtime or absent from your stubs. See [Method names and typing](https://github.com/GoyGram/GoyGram/wiki/Method-Names-and-Typing).
 
 ## Constructors and results
 
