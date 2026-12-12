@@ -1,66 +1,44 @@
-# Files and media
+# Files and Media
 
-Bot API media is sent through the same dynamic-call surface as every other Bot API method. Use Telegram's method parameters directly and pass the resulting keyword arguments to GoyGram.
-
-## Send a file or media reference
+Use GoyGram's helpers to choose a transport and prepare uploads:
 
 ```python
-await app.send_document(
-    chat_id=msg.chat_id,
-    document="FILE_ID_OR_URL",
-    caption="Report",
-)
+from pathlib import Path
 
-await app.send_photo(
-    chat_id=msg.chat_id,
-    photo="FILE_ID_OR_URL",
-    caption="Screenshot",
-)
+await app.send_doc(chat_id, Path("report.pdf"), caption="Report", via="api")
+await app.send_photo(chat_id, Path("preview.jpg"), via="mtproto")
 ```
 
-A Telegram `file_id` is the most efficient way to resend media that Telegram already knows. URLs are accepted by methods that Telegram supports. For multipart uploads, use the parameter form supported by the current Bot API transport and test it against your target Telegram endpoint.
-
-For Bot API files, use `await app.download_file(file_id, destination=None)`. It returns bytes when `destination` is omitted, or writes the file atomically to the supplied path.
-
-## Forward and copy messages
+A `Path` means a local file. For a Bot API file that Telegram already knows, pass its `file_id` or a URL where Telegram supports URLs for the chosen method:
 
 ```python
-await app.forward_message(
-    chat_id=target_chat,
-    from_chat_id=msg.chat_id,
-    message_id=msg.id,
-)
-
-await app.copy_message(
-    chat_id=target_chat,
-    from_chat_id=msg.chat_id,
-    message_id=msg.id,
-)
+await app.send_doc(chat_id, file_id, caption="Stored report", via="api")
+await app.sendDocument(chat_id=chat_id, document=file_id)
 ```
 
-Dynamic names are converted from snake case to Bot API camel case: `copy_message` becomes `copyMessage`.
-
-## Inspect incoming content
-
-A message handler receives a `MsgObj` (an alias of the dynamic `goygram.types.Obj`). Its normalized fields include `text`, `id`, `chat_id`, and `from_id`; media and other Bot API fields remain accessible through `msg.raw`.
+The second call is the direct Bot API endpoint. It uses Telegram's `document=` argument and no `via=`. If you're working with bytes instead of a local path, pass a real filename with the upload helper:
 
 ```python
-@app.on_msg
-async def inspect(msg):
-    if msg.raw.get("document"):
-        await msg.reply("Document received")
+await app.send_media(chat_id, report_bytes, "document", file_name="report.pdf", via="api")
 ```
 
-## MTProto media
+## Downloading
 
-For MTProto, `app.core.mt.upload_file(source, file_name=None, part_size=524288)` uploads raw file parts through `upload.saveFilePart`, and `app.core.mt.download_file(location, destination, offset=0, limit=524288)` downloads raw file parts through `upload.getFile`. Arguments for media methods such as `messages.sendMedia` must match the active Telegram TL schema. Read [[MTProto-Calls]] before using raw MTProto objects.
-
-A Telegram `file_reference` expires after a while. When the server answers `FILE_REFERENCE_EXPIRED` during a download, GoyGram automatically refreshes the reference from the message media it already has and retries the same download — no extra call from your side:
+Pass the source message and an explicit destination to download its media. The required destination can be a temporary file when the result is not meant to be kept.
 
 ```python
-data = await core.download_media(msg, dest=None)
+await app.download_media(msg, "attachment.bin")
 ```
 
-The refresh uses the media payload of the source message/document, so old-but-valid references heal themselves on first use.
+For a Bot API `file_id`, `await app.download_file(file_id)` returns bytes; `await app.download_file(file_id, "attachment.bin")` writes a file. On MTProto, expired file references can be refreshed when GoyGram has sufficient information about the source message and retries the download.
 
-Also see [[Bot-API-Calls]] and [[Event-Objects]].
+## Forwarding and copying
+
+Use a helper when the same code can send over both transports:
+
+```python
+await app.forward_msg(msg.chat_id, msg.id, to=destination_chat, via="api")
+await app.copy_msg(msg.chat_id, msg.id, to=destination_chat, via="api")
+```
+
+See [Sugar API helpers](https://github.com/GoyGram/GoyGram/wiki/Sugar-API) for albums and other media types, and [MTProto calls](https://github.com/GoyGram/GoyGram/wiki/MTProto-Calls) if you need a raw media constructor.
