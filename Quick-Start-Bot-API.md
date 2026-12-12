@@ -35,6 +35,6 @@ app = GoyGram(
 )
 ```
 
-Terminate TLS at your reverse proxy and forward the webhook path to `127.0.0.1:8080`. GoyGram registers the public URL and checks Telegram's secret header. It does not poll in webhook mode. In 0.8.41, stopping the process closes the local server but **keeps the remote registration by default**. Set `webhook_delete_on_close=True` only if shutdown should remove it.
+Terminate TLS at your reverse proxy and forward the webhook path to `127.0.0.1:8080`. GoyGram registers the public URL and checks Telegram's secret header. It does not poll in webhook mode. Stopping the process closes the local server but **keeps the remote registration by default**. Set `webhook_delete_on_close=True` only if shutdown should remove it.
 
 Next: [Write handlers](https://github.com/GoyGram/GoyGram/wiki/Writing-Code) or [call Bot API methods](https://github.com/GoyGram/GoyGram/wiki/Bot-API-Calls).
