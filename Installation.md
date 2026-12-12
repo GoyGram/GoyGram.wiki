@@ -1,51 +1,43 @@
 # Installation
 
-GoyGram supports CPython 3.13 and newer. PyPI wheels are built against the stable ABI and carry the `cp38-abi3` tag, so one native wheel covers every supported CPython version on the same platform.
-
-## Install from PyPI
+GoyGram 0.8.41 requires **CPython 3.13 or newer**. Create a virtual environment for your bot and use its Python for both installation and startup.
 
 ```bash
-python -m pip install --upgrade goygram
-```
-
-Check what was installed:
-
-```bash
+python3.13 -m venv .venv
+source .venv/bin/activate
+python -m pip install goygram==0.8.41
 python -c "from importlib.metadata import version; print(version('goygram'))"
 ```
 
-The Python command and the command that starts your bot must use the same environment.
+On Windows, activate with `.venv\Scripts\Activate.ps1` in PowerShell, or use `.venv\Scripts\python.exe` directly. Use [the PyPI file list](https://pypi.org/project/goygram/0.8.41/#files) to check the available `cp313-abi3` wheels for your platform.
 
-## Install on Termux
+## Which install do I need?
 
-Termux brings its own CPython, and from 3.13 that build reports Android platform tags, so pip picks a prebuilt wheel here the same way it does anywhere else:
+- **Bot API:** the standard install above. Create a token with [BotFather](https://t.me/BotFather).
+- **MTProto user account:** register a Telegram application at [my.telegram.org](https://my.telegram.org) for an API ID and hash. To add the optional richer login prompts and QR rendering, install `python -m pip install "goygram[login]==0.8.41"`.
+
+## Termux
+
+Use a Termux Python build that supports Android wheel tags:
 
 ```bash
 pkg update
 pkg install python-pip
-pip install goygram
+python -m pip install goygram==0.8.41
 ```
 
-The wheels cover `arm64_v8a` phones and `x86_64` emulators and Chromebooks, built against Android API level 24. The dependencies resolve to wheels as well, so nothing is compiled on the device.
+The release publishes Android API 24 wheels for ARM64 and x86-64. Dependency availability still depends on your environment.
 
-## Install from source
+## Source installation
 
-Use a source install when your platform does not have a compatible wheel:
+If no release wheel matches your platform, use a Rust toolchain and a C compiler:
 
 ```bash
-git clone https://github.com/GoyGram/GoyGram
+git clone --branch v0.8.41 --depth 1 https://github.com/GoyGram/GoyGram.git
 cd GoyGram
-python -m pip install --no-build-isolation .
+python -m pip install .
 ```
 
-The source build needs a Rust compiler and a C compiler. On Termux that is `pkg install rust clang`.
+Keep bot tokens, API hashes, vault keys, and session files out of source control.
 
-## Before you start
-
-For a Bot API bot, create the bot with [BotFather](https://t.me/BotFather) and keep its token private.
-
-For an MTProto userbot, create an application at [my.telegram.org](https://my.telegram.org) and keep its `api_id` and `api_hash` private.
-
-Do not commit tokens, API hashes, session files, auth keys, or vault files.
-
-Next: [[Quick-Start-Bot-API|Quick start: Bot API]] or [[Quick-Start-MTProto-Userbot|Quick start: MTProto userbot]].
+Next: [Build a Bot API bot](https://github.com/GoyGram/GoyGram/wiki/Quick-Start-Bot-API) or [Connect an MTProto account](https://github.com/GoyGram/GoyGram/wiki/Quick-Start-MTProto-Userbot).
