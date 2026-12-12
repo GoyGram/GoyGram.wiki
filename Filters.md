@@ -20,7 +20,7 @@ from goygram.filters import F
 @app.on_msg(filt=F.text == "hi")
 async def exact(msg): ...
 
-@app.on_msg(filt=F.chat_id == 12345 & ~F.is_me)
+@app.on_msg(filt=(F.chat_id == 12345) & ~F.is_me)
 async def from_that_chat(msg): ...
 
 @app.on_msg(filt=F.data.startswith("menu:"))
