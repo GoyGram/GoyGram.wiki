@@ -46,7 +46,7 @@ Stub generation is a developer command, not part of importing or running the cli
 python -m goygram.stubgen --out ./typing-snapshot --fetch-docs
 ```
 
-These flags are available in the current source checkout, not in the published 0.8.42 release.
+GoyGram 1.0.0 ships with generated stubs. Run this command only if you want to refresh them or generate your own snapshot.
 
 By default, an online generation run uses `official-method-docs.json` from [fedorabakumets/mtproto-swagger](https://github.com/fedorabakumets/mtproto-swagger), a third-party snapshot compiled from Telegram's official documentation. With `--fetch-docs`, the generator also requests missing [method](https://core.telegram.org/methods) and [constructor](https://core.telegram.org/constructors) descriptions directly from Telegram, within a per-run budget. Coverage is best effort: unavailable descriptions do not stop type generation. The default cache file is `~/.goygram/cache/mtproto-method-docs-v1.json`; `--docs-cache` changes its containing directory.
 
