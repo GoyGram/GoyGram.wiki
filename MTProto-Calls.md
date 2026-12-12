@@ -24,7 +24,7 @@ reply = await app.mt_messages_get_history(
 )
 ```
 
-Use snake case for generated Python methods. Use `mt_req("namespace.method", **fields)` if the TL method name is computed at runtime or absent from your stubs. See [Method names and typing](https://github.com/GoyGram/GoyGram/wiki/Method-Names-and-Typing).
+Both `mt_messages_get_history` and the runtime alias `mt_messages_getHistory` are typed. The generated stubs group methods by TL namespace. Use `mt_req("namespace.method", **fields)` if the TL method name is computed at runtime or absent from your stubs. The raw call has a general signature. See [Method names and typing](https://github.com/GoyGram/GoyGram/wiki/Method-Names-and-Typing).
 
 ## Constructors and results
 
