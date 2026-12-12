@@ -42,10 +42,7 @@ For Bot API `parse_mode="MarkdownV2"`, use `md_escape` for interpolated plain te
 | --- | --- |
 | `split_html_text(markup, limit)` | Splits Telegram HTML by visible UTF-16 units and keeps applicable tags balanced across parts. |
 | `chunk_text(text, size)` | Splits plain text by Python character count and preserves whitespace. |
-| `human_size(n)` and `human_duration(seconds)` | Compact display strings for sizes and durations. |
-| `progress_bar(done, total, width)` | A fixed-width text progress bar with bounded fill. |
-| `json_dumps(obj)`, `b64e(data)`, `b64d(value)` | Unicode JSON formatting and standard padded or unpadded Base64. Base64 is not encryption. |
-| `code_block(text, lang)`, `plural_ru(n, one, few, many)` | A fenced code string and Russian plural-form selection. |
+| `b64e(data)`, `b64d(value)` | Standard Base64, with or without padding. Base64 is not encryption. |
 | `rand_id()` | A helper for a random identifier. |
 
 For common media helpers, see [Files and media](https://github.com/GoyGram/GoyGram/wiki/Files-and-Media). They are client methods rather than formatting functions.
