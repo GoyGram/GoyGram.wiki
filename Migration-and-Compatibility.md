@@ -1,58 +1,21 @@
-# Migration and compatibility
+---
+title: Upgrading GoyGram
+---
 
-This guide covers the current compact GoyGram API. Prefer the public `GoyGram` object and documented event objects over private transport fields.
+# Upgrading GoyGram
 
-## Python and installation
-
-GoyGram requires Python 3.13 or newer. Install or upgrade with:
+Use CPython 3.13 or newer. Upgrade the environment that starts the actual application, then run its tests before changing the production pin:
 
 ```bash
-python -m pip install -U goygram
+python -m pip install --upgrade goygram
 ```
 
-When developing from a checkout, install the project in the environment used to start the application so Python imports the same source you edit.
+## Upgrade checklist
 
-## Dynamic methods replace generated wrappers
+1. Use the canonical Python names: `send_message` for Bot API and `mt_users_get_full_user` for MTProto. If a name is computed at runtime, use the official wire name with `bot_req` or `mt_req`. A convenience helper such as `get_chat` is not the same as the exact `getChat` endpoint. See [Method names and typing](https://github.com/GoyGram/GoyGram/wiki/Method-Names-and-Typing).
+2. Update any code that passes already-rendered HTML into a formatter. Regular strings are escaped; use `html.raw` only for markup you already trust. Use `html.join` to combine formatted pieces.
+3. Check webhook shutdown. Registration is preserved by default; deletion on shutdown requires `webhook_delete_on_close=True`. Starting polling clears the webhook.
+4. Keep your state backend open while the client runs, and use the async FSM API with persistent storage. A custom store implements atomic state merge. See [Storage and interactive flows](https://github.com/GoyGram/GoyGram/wiki/Storage-and-Interactive-Flows).
+5. Reuse the correct MTProto session and keep your vault key separate. Test raw TL calls against the target Telegram layer and the account's permissions.
 
-Bot API calls are dynamic. Convert Telegram method names to snake case:
-
-```python
-await app.send_message(chat_id=123, text="Hello")
-await app.get_me()
-```
-
-MTProto calls use `mt_`, an underscore namespace separator, and snake case for the rest:
-
-```python
-await app.mt_users_get_full_user(id={"_": "inputUserSelf"})
-
-async for message in app.iter_history("me", limit=10, via="mtproto"):
-    print(message.get("id"))
-```
-
-Do not depend on generated per-method wrapper classes. Use [[Bot-API-Calls]] or [[MTProto-Calls]] for the conversion rules.
-
-## Handler registration
-
-Use `on_msg()`, `on_cb()`, `on_poll()`, `on_member()`, and `on_update()`. `on_cmd()` is the short form for command-filtered message handlers.
-
-```python
-@app.on_cmd("start")
-async def start(msg):
-    await msg.reply("Hi")
-```
-
-Handler registration also accepts a callback directly: `app.on_msg(handler, filt=...)`.
-
-## MTProto sessions
-
-MTProto authentication is session-based. Keep the session vault secure and stable between restarts; changing `session_name` creates a different vault target. Review [[Sessions-and-Authentication]] before migrating a deployment.
-
-## Compatibility discipline
-
-- Pin a tested GoyGram version for production deployments.
-- Keep Bot API parameter names aligned with Telegram's current documentation.
-- Treat raw MTProto schema calls as version-sensitive and test them after Telegram schema updates.
-- Do not access `app.core`, transport readers, or dispatcher internals unless you are intentionally maintaining an integration against private API.
-
-See [[Errors-Logging-and-Troubleshooting]] for upgrade diagnostics.
+Prefer the public client, event objects and documented storage interface over private transport state. If an import breaks, consult [Project modules and public API](https://github.com/GoyGram/GoyGram/wiki/Project-Modules-and-Public-API) before choosing a replacement.
