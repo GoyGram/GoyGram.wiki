@@ -5,6 +5,7 @@
 - [[Quick start: Bot API|Quick-Start-Bot-API]]
 - [[Quick start: MTProto userbot|Quick-Start-MTProto-Userbot]]
 - [[How to write GoyGram code|Writing-Code]]
+- [[Method names and typing|Method-Names-and-Typing]]
 - [[How GoyGram handles bytes and TL|Bytes-and-TL]]
 - [[MTProto message format|MTProto-Message-Format]]
 
@@ -12,6 +13,7 @@
 
 - [[Client reference|GoyGram-Client-Reference]]
 - [[Handlers and updates|Handlers-and-Updates]]
+- [[Middleware and dispatch|Middleware-and-Dispatch]]
 - [[Update reference|Update-Reference]]
 - [[Event objects|Event-Objects]]
 - [[Filters]]
@@ -21,6 +23,7 @@
 ## Build bot features
 
 - [[Keyboards, formatting and state|Keyboards-Formatting-and-State]]
+- [[Storage and interactive flows|Storage-and-Interactive-Flows]]
 - [[Rich messages: in-message buttons|Rich-API]]
 - [[Sugar API helpers|Sugar-API]]
 - [[Sessions and authentication|Sessions-and-Authentication]]
@@ -32,7 +35,8 @@
 
 - [[Configuration and transports|Configuration-and-Transports]]
 - [[Architecture and runtime behavior|Architecture-and-Runtime-Behavior]]
-- [[Benchmarks|Benchmarks]]
+- [[Project modules and public API|Project-Modules-and-Public-API]]
+- [[Benchmarks]]
 - [[Errors, logging and troubleshooting|Errors-Logging-and-Troubleshooting]]
-- [[Migration and compatibility|Migration-and-Compatibility]]
-- [[FAQ|FAQ]]
+- [[Upgrading GoyGram|Migration-and-Compatibility]]
+- [[FAQ]]
