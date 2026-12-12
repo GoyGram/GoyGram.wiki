@@ -7,7 +7,7 @@ sent = await app.send_message(chat_id=chat_id, text="Hello")
 await app.delete_message(chat_id=chat_id, message_id=sent["message_id"])
 ```
 
-The Telegram endpoint `sendMessage` is spelled `send_message` in new Python code. Its returned value is a normal dictionary, not a model object; use `result["message_id"]` rather than attribute access. Other endpoints can return a list or a scalar.
+The Telegram endpoint `sendMessage` is available as either `send_message` or `sendMessage` in Python. Both have generated typing. Its returned value is a normal dictionary, not a model object; use `result["message_id"]` rather than attribute access. Other endpoints can return a list or a scalar.
 
 ## Pick a normal method, a helper or an exact endpoint
 
@@ -15,7 +15,7 @@ The Telegram endpoint `sendMessage` is spelled `send_message` in new Python code
 - `app.send_msg(chat, "Hi", via="api")` is a transport-aware helper. Options such as `via=` and chat prefixes such as `"bot:123"` are helper features, not Telegram parameter values.
 - `app.bot_req("sendMessage", chat_id=..., text=...)` resolves a runtime endpoint name. Use it for names not yet in your stub snapshot or to bypass a helper name collision, such as `get_chat` versus the exact `getChat` endpoint.
 
-Use the snake-case spelling for typed calls; see [Method names and typing](https://github.com/GoyGram/GoyGram/wiki/Method-Names-and-Typing).
+The typed shortcuts are grouped by Bot API category in the generated stubs. The raw `bot_req` method stays general; see [Method names and typing](https://github.com/GoyGram/GoyGram/wiki/Method-Names-and-Typing).
 
 ## Requests and errors
 
