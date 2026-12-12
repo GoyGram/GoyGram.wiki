@@ -11,26 +11,30 @@ It can run a bot or connect to Telegram as a user account. Pick the one you need
 
 ## Start here
 
-- [[Installation]]
-- [[Build a bot|Quick-Start-Bot-API]]
-- [[Connect a user account|Quick-Start-MTProto-Userbot]]
+- [Installation](https://github.com/GoyGram/GoyGram/wiki/Installation)
+- [Build a bot](https://github.com/GoyGram/GoyGram/wiki/Quick-Start-Bot-API)
+- [Connect a user account](https://github.com/GoyGram/GoyGram/wiki/Quick-Start-MTProto-Userbot)
 
 ## Next steps
 
-- [[Write handlers|Writing-Code]]
-- [[Choose which messages to handle|Filters]]
-- [[Add buttons and state|Keyboards-Formatting-and-State]]
-- [[Send files and photos|Files-and-Media]]
+- [Write handlers](https://github.com/GoyGram/GoyGram/wiki/Writing-Code)
+- [Method names and types](https://github.com/GoyGram/GoyGram/wiki/Method-Names-and-Typing)
+- [Middleware and dispatch](https://github.com/GoyGram/GoyGram/wiki/Middleware-and-Dispatch)
+- [Choose which messages to handle](https://github.com/GoyGram/GoyGram/wiki/Filters)
+- [Add buttons and state](https://github.com/GoyGram/GoyGram/wiki/Keyboards-Formatting-and-State)
+- [Send files and photos](https://github.com/GoyGram/GoyGram/wiki/Files-and-Media)
+- [Persist state and build flows](https://github.com/GoyGram/GoyGram/wiki/Storage-and-Interactive-Flows)
 
 ## When you need the details
 
-- [[Client reference|GoyGram-Client-Reference]]
-- [[Sugar API: formatting, media sends, new filters|Sugar-API]]
-- [[Rich messages: in-message buttons, blocks, html entities|Rich-API]]
-- [[Event objects|Event-Objects]]
-- [[Bot API calls|Bot-API-Calls]]
-- [[MTProto calls|MTProto-Calls]]
-- [[Sessions and authentication|Sessions-and-Authentication]]
-- [[FAQ]]
+- [Project modules and public API](https://github.com/GoyGram/GoyGram/wiki/Project-Modules-and-Public-API)
+- [Client reference](https://github.com/GoyGram/GoyGram/wiki/GoyGram-Client-Reference)
+- [Sugar API: formatting, media sends, new filters](https://github.com/GoyGram/GoyGram/wiki/Sugar-API)
+- [Rich messages: in-message buttons, blocks, html entities](https://github.com/GoyGram/GoyGram/wiki/Rich-API)
+- [Event objects](https://github.com/GoyGram/GoyGram/wiki/Event-Objects)
+- [Bot API calls](https://github.com/GoyGram/GoyGram/wiki/Bot-API-Calls)
+- [MTProto calls](https://github.com/GoyGram/GoyGram/wiki/MTProto-Calls)
+- [Sessions and authentication](https://github.com/GoyGram/GoyGram/wiki/Sessions-and-Authentication)
+- [FAQ](https://github.com/GoyGram/GoyGram/wiki/FAQ)
 
 The [GitHub repository](https://github.com/GoyGram/GoyGram) contains the source code and issue tracker. Keep bot tokens, API credentials, session files, and vault files private.
