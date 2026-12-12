@@ -74,13 +74,15 @@ Media sends carry automatic metadata: `send_voice`/`send_audio` probe the real d
 One entry point, two transports. Pass bytes, a path, or an http(s) URL:
 
 ```python
-await app.send_photo(chat, "photo.jpg", "caption")
-await app.send_doc(chat, b"report.pdf", via="bot")
-await app.send_voice(chat, "note.ogg")
+from pathlib import Path
+
+await app.send_photo(chat, Path("photo.jpg"), "caption")
+await app.send_doc(chat, Path("report.pdf"), via="api")
+await app.send_voice(chat, Path("note.ogg"))
 await app.send_sticker(chat, "CAACAgIAAx0...")
 ```
 
-`send_photo`, `send_doc`/`send_document`, `send_audio`, `send_video`, `send_voice`, `send_sticker`, `send_animation` all route through `send_media()`, which picks the active transport (`via=` overrides per call), guesses MIME by extension, and uploads via `mt.upload_file` when MTProto is active.
+`send_photo`, `send_doc`, `send_audio`, `send_video`, `send_voice`, `send_sticker`, `send_animation` all route through `send_media()`, which picks the active transport (`via=` overrides per call), guesses MIME by extension, and uploads via `mt.upload_file` when MTProto is active.
 
 Other client helpers added in 0.7.74: `edit_msg`, `delete_msg` (single or list), `get_chat`/`get_user` (cached, `refresh=` to bypass), `copy_msg` (true `copyMessage` on Bot API), `forward_msg`, `send_action`, `mark_read`, `send_reaction`, `pin_msg`, `ask`, `iter_dialogs`.
 
@@ -143,7 +145,7 @@ async def form(e):
 
 ## Admin and moderation
 
-Rights are plain dicts, mapping is identical on both transports:
+Rights are dictionaries. Availability and exact behavior depend on the selected transport and chat type:
 
 ```python
 await app.ban_member(chat, user, until=ts)
@@ -152,8 +154,11 @@ await app.kick_member(chat, user)
 await app.promote_member(chat, user, rights={"can_delete_messages": True}, title="mod")
 await app.demote_member(chat, user)
 await app.restrict_member(chat, user, {"send_messages": True}, until=ts)
+
 await app.set_slow_mode(chat, 30)
 ```
+
+In MTProto basic groups, `ban_member` and `kick_member` remove a member without promising a persistent ban. Timed and individual restrictions require a supergroup or channel; there is no separate basic-group unban operation.
 
 Invite links (MTProto path uses `messages.getExportedChatInvites` / `messages.editExportedChatInvite`):
 
@@ -212,11 +217,11 @@ Any MTProto call accepts `takeout_id=` and is automatically wrapped into `invoke
 ```python
 t = await app.start_takeout(files=True)
 tid = t["result"]["id"]
-res = await app.mt_req("account.getPrivacy", takeout_id=tid, key={"_": "inputPrivacyKeyStatusTimestamp"})
+res = await app.mt_account_get_privacy(takeout_id=tid, key={"_": "inputPrivacyKeyStatusTimestamp"})
 await app.finish_takeout(tid, success=False)
 ```
 
-Init and finish do not wrap themselves; every other call with `takeout_id` rides inside the takeout context.
+The helper initializes the takeout session and closes it with `finish_takeout`. Pass `takeout_id` to MTProto calls that should run in that session. It is a GoyGram runtime option, not a field of Telegram’s method schema.
 
 ## Update coverage
 
