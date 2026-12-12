@@ -16,12 +16,23 @@ async def poll_answer(poll):
 
 Use `filters.poll_filter(...)`, `poll_open`, `poll_closed`, `poll_question(...)`, `poll_contains(...)`, `poll_regex(...)`, `poll_type(...)`, `poll_chat(...)`, `poll_option(...)`, `poll_any`, and `poll_answer` to select poll events.
 
+## Voting over MTProto
+
+`vote_poll` accepts zero-based positions or Telegram's opaque option IDs:
+
+```python
+await app.vote_poll(chat_id, poll_message_id, [0])
+await app.vote_poll(chat_id, poll_message_id, [])
+```
+
+The first call fetches the poll before voting for the first answer. The empty list clears an existing vote when Telegram permits it. If you already have the byte value from a TL poll answer, pass it in a list, for example `[answer["option"]]`, to avoid the lookup. The Bot API does not provide a public equivalent for voting.
+
 ## Chat-member updates
 
 `on_member` receives a `MemberObj` (an alias of the dynamic `goygram.types.Obj`) with `src`, `raw`, `app`, `chat_id`, `from_id`, `user_id`, `old`, `new`, and `kind`. The complete Bot API `chat_member` or MTProto participant update remains in `raw`:
 
 ```python
-@app.on_member(filters.member_joined)
+@app.on_member(filt=filters.member_joined)
 async def joined(member):
     print(member.chat_id, member.user_id, member.from_id)
     print(member.old, member.new)
@@ -32,7 +43,7 @@ Additional fields such as dates, privileges, custom titles, invite information, 
 
 ## Generic MTProto updates
 
-The current layer-229 schema contains 172 update-related constructors: 165 `Update` constructors and 7 `Updates` envelopes. Every structured constructor is decoded dynamically. Constructors without a specialized event object arrive through `on_update`:
+The active MTProto schema determines supported update constructors. Structured constructors are decoded dynamically. Constructors without a specialized event object arrive through `on_update`:
 
 ```python
 @app.on_update(filt=filters.update_type("updateMessageReactions"))
