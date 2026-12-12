@@ -1,10 +1,14 @@
-# Quick Start — Bot API
+# Quick Start: Bot API
+
+[Install GoyGram](https://github.com/GoyGram/GoyGram/wiki/Installation), create a bot with [BotFather](https://t.me/BotFather), and set its token in the `TELEGRAM_BOT_TOKEN` environment variable. Save this as `bot.py`:
 
 ```python
 import asyncio
+import os
+
 from goygram import GoyGram
 
-app = GoyGram(bot_token="123456:bot_token")
+app = GoyGram(bot_token=os.environ["TELEGRAM_BOT_TOKEN"])
 
 @app.on_cmd("start")
 async def start(msg):
@@ -14,23 +18,23 @@ if __name__ == "__main__":
     asyncio.run(app.run())
 ```
 
-`run()` uses long polling by default. Before polling, GoyGram removes an existing webhook with `drop_pending_updates=False`; do not run another poller for the same bot.
+Run `python bot.py`, open a private chat with the bot, and send `/start`. Running this sample starts **long polling**. If the bot already has a webhook, switching to polling clears its registration with `drop_pending_updates=False`. Run only one poller per token.
 
-## Use a webhook
+## Use a webhook instead
 
-Set `webhook_url` to the public HTTPS address that Telegram can reach:
+Replace the client setup with the following and keep the same handler and `run()` call:
 
 ```python
 app = GoyGram(
-    bot_token="[REDACTED]",
+    bot_token=os.environ["TELEGRAM_BOT_TOKEN"],
     webhook_url="https://bot.example.com/telegram/webhook",
     webhook_host="127.0.0.1",
     webhook_port=8080,
     webhook_path="/telegram/webhook",
-    webhook_secret_token="[REDACTED]",
+    webhook_secret_token=os.environ["TELEGRAM_WEBHOOK_SECRET"],
 )
 ```
 
-In this mode `run()` starts an HTTP listener, registers the webhook with Telegram, and sends updates to the same handlers as polling. It does not start `getUpdates`. Put TLS in your reverse proxy and forward requests to `webhook_host:webhook_port`. Telegram must send the secret in `X-Telegram-Bot-Api-Secret-Token`; requests with a wrong secret are rejected. On shutdown GoyGram removes the webhook it registered.
+Terminate TLS at your reverse proxy and forward the webhook path to `127.0.0.1:8080`. GoyGram registers the public URL and checks Telegram's secret header. It does not poll in webhook mode. In 0.8.41, stopping the process closes the local server but **keeps the remote registration by default**. Set `webhook_delete_on_close=True` only if shutdown should remove it.
 
-Handlers receive a normalized message object. See [[Handlers-and-Updates|Handlers and updates]] and [[Bot-API-Calls|Bot API calls]].
+Next: [Write handlers](https://github.com/GoyGram/GoyGram/wiki/Writing-Code) or [call Bot API methods](https://github.com/GoyGram/GoyGram/wiki/Bot-API-Calls).
