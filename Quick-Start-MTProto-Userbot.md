@@ -1,67 +1,45 @@
-# Quick Start — MTProto Userbot
+# Quick Start: MTProto Userbot
 
-This is the minimal userbot application. The first run performs interactive Telegram authorization if the named vault does not already contain a valid session.
+[Install GoyGram](https://github.com/GoyGram/GoyGram/wiki/Installation), register an application at [my.telegram.org](https://my.telegram.org), and set `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` in your environment.
 
 ```python
 import asyncio
+import os
+
 from goygram import GoyGram, filters
-from goygram.filters import command
 
 app = GoyGram(
-    api_id=123456,
-    api_hash="your_api_hash",
+    api_id=int(os.environ["TELEGRAM_API_ID"]),
+    api_hash=os.environ["TELEGRAM_API_HASH"],
     session_name="my_first_userbot",
 )
 
-@app.on_msg(filt=command("ping") & filters.me)
-async def ping_handler(msg):
+@app.on_msg(filt=filters.command("ping") & filters.me)
+async def ping(msg):
     await msg.reply("Pong!")
 
 if __name__ == "__main__":
     asyncio.run(app.run())
 ```
 
-Send `/ping` from the authorized account. `filters.me` limits this handler to outgoing messages from that account.
+Save this as `userbot.py` and run `python userbot.py`. On the first run, authorize the account in the terminal. Telegram may ask for a login code and a two-step verification password. Then send `/ping` from that same account, for example in Saved Messages. The `filters.me` check prevents other users from triggering the reply.
 
-## What happens at startup
+Keep `my_first_userbot.vault` and any explicit vault key private. Later runs reuse the session. Initial construction may fetch the current TL schema if it is not already cached; see [configuration](https://github.com/GoyGram/GoyGram/wiki/Configuration-and-Transports) for cache-only mode.
 
-1. GoyGram selects a Telegram data center, then creates or resumes `my_first_userbot.vault`.
-2. With no valid authorization key, it prompts for a phone number and login code; Telegram 2FA may also be requested.
-3. It starts the MTProto reader and dispatches incoming updates to registered handlers.
+## Use a bot token with MTProto
 
-Call `app.stop()` from a handler or cancel the task to end `app.run()` cleanly.
-
-## Bot over MTProto (auth.importBotAuthorization)
-
-A bot can skip the Bot API HTTP transport and run over raw MTProto. Pass `bot_token` together with `api_id`/`api_hash` and GoyGram authorizes the bot through `auth.importBotAuthorization`:
+Supply `bot_token` **and** the API ID and hash when you need the same bot to be available over both APIs. With automatic intake, a bot session receives updates through MTProto, and its Bot API client is still available for outgoing calls. The default **outgoing** route is separate:
 
 ```python
-import asyncio
-from goygram import GoyGram
-from goygram.filters import command
-
 app = GoyGram(
-    bot_token="123456:ABC_TOKEN",
-    api_id=123456,
-    api_hash="your_api_hash",
-    default_transport="mtproto",   # prefer MTProto for outgoing calls
+    bot_token=os.environ["TELEGRAM_BOT_TOKEN"],
+    api_id=int(os.environ["TELEGRAM_API_ID"]),
+    api_hash=os.environ["TELEGRAM_API_HASH"],
+    session_name="my_bot",
+    default_transport="mtproto",
 )
-
-@app.on_msg(filt=command("ping"))
-async def ping_handler(msg):
-    await msg.reply("pong via MTProto")
-
-if __name__ == "__main__":
-    asyncio.run(app.run())
 ```
 
-Both transports remain available in one runtime. Switch per call with `via="api"` (Bot API) or `via="mtproto"` (MTProto):
+For helpers such as `send_msg`, you can override the route with `via="api"` or `via="mtproto"`. Setting a route does not change the account's permissions or circumvent the limitations on bot accounts.
 
-```python
-await app.send_msg("123456789", "via Bot API", via="api")
-await app.send_msg("123456789", "via MTProto", via="mtproto")
-```
-
-`default_transport` accepts `"api"`, `"mtproto"`, or `"auto"` (Bot API if a token is present, otherwise MTProto).
-
-See [[Sessions-and-Authentication|Sessions and authentication]], [[Handlers-and-Updates|Handlers and updates]], and [[MTProto-Calls|MTProto calls]].
+Next: [Sessions and authentication](https://github.com/GoyGram/GoyGram/wiki/Sessions-and-Authentication) or [MTProto method calls](https://github.com/GoyGram/GoyGram/wiki/MTProto-Calls).
