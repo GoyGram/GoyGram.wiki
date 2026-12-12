@@ -1,65 +1,57 @@
 # MTProto Calls
 
-Use the dynamic MTProto API instead of waiting for a generated wrapper. The active Telegram schema supplies method names, argument names, constructors, and result shapes.
+Prefer a documented helper for common work:
 
 ```python
-dialogs = await app.mt_messages_get_dialogs(
-    offset_date=0,
+await app.send_msg("me", "Hello from Saved Messages", via="mtproto")
+
+async for message in app.iter_history("me", limit=10, via="mtproto"):
+    print(message.get("id"))
+```
+
+The helper above uses the signed-in user account. If you need exactly what Telegram defines, use the dynamic MTProto method with its `mt_` prefix and current TL argument names:
+
+```python
+reply = await app.mt_messages_get_history(
+    peer={"_": "inputPeerSelf"},
     offset_id=0,
-    offset_peer={"_": "inputPeerEmpty"},
-    limit=5,
+    offset_date=0,
+    add_offset=0,
+    limit=10,
+    max_id=0,
+    min_id=0,
     hash=0,
 )
 ```
 
-This calls `messages.getDialogs`. The explicit form is useful when a method name contains a namespace or when you want the exact TL spelling:
+`mt_messages_getHistory` is the exact-name variant of the same call. Explicit `mt_req("namespace.method", **fields)` is useful when the TL method name is computed at runtime; it is not required to call known methods.
+
+## Constructors and results
+
+A TL object is a dictionary with an `_` constructor name, such as `{"_": "inputPeerSelf"}`. `messages.*` methods with a `peer` argument can also resolve an ordinary username or chat ID in many cases. Don’t invent access hashes; use a peer known to the account. Direct `mt_...` calls are always MTProto and don’t accept a transport override.
+
+MTProto replies can contain an `ok` / `result` envelope around ordinary dictionaries or lists. Use the returned constructor key to distinguish result variants. The active schema can add fields between versions, so only rely on the fields you actually need.
+
+## Files and recovery
+
+Use [Files and Media](https://github.com/GoyGram/GoyGram/wiki/Files-and-Media) for ordinary uploads and downloads. Deliberate low-level RPC batching is available through `app.core.mt.send_container(calls)` when you are maintaining a transport-level integration.
+
+MTProto persists update cursors and requests differences after update gaps. `app.run()` owns the reader and dispatcher; do not start a competing receive loop. `retry=` bounds retry attempts for supported operations, including flood-wait retries.
+
+## Takeout sessions
+
+Pass `takeout_id` to run a call inside a takeout session, and close the session even when work fails. `takeout_id` is a GoyGram runtime option, not a field in Telegram’s generated method typing:
 
 ```python
-result = await app.mt_req("messages.getDialogs", limit=5, hash=0)
+takeout = await app.start_takeout(files=True)
+takeout_id = takeout["result"]["id"]
+try:
+    privacy = await app.mt_account_get_privacy(
+        takeout_id=takeout_id,
+        key={"_": "inputPrivacyKeyStatusTimestamp"},
+    )
+finally:
+    await app.finish_takeout(takeout_id, success=False)
 ```
 
-`mt_req()` removes `None` values, converts objects with `to_dict()`, injects configured API metadata, resolves ordinary `messages.*` peers when possible, and returns the schema-decoded result. Dynamic calls accept keyword arguments; use the exact names from the current TL schema.
-
-## Constructors and peers
-
-Pass TL constructors as dictionaries with `_`, or pass an already serialized constructor when a low-level method requires it:
-
-```python
-peer = await app.core.mt.resolve_peer("some_username")
-result = await app.mt_req("messages.getHistory", peer=peer, limit=50)
-```
-
-Do not invent access hashes. For a positive user ID or channel, resolve the entity first or pass the original peer constructor from a decoded response.
-
-## Files and containers
-
-The lightweight transport exposes:
-
-- `await app.core.mt.upload_file(source, file_name=None, part_size=524288)`;
-- `await app.core.mt.download_file(location, destination, offset=0, limit=524288)`;
-- `await app.core.mt.send_container(calls)` for deliberate low-level batching.
-
-Uploads and downloads use bounded chunks and atomic destination replacement. Raw TL calls remain available for media, rich messages, stories, reactions, business updates, and constructors not yet given a convenience helper.
-
-## Retries and recovery
-
-`FloodWaitError` retries are bounded by the `retry=` keyword. MTProto update cursors (`pts`, `qts`, `date`, `seq`) are persisted and `updates.getDifference` is used after a gap — since 0.7.79 as a full slice loop with `differenceTooLong` handling, plus per-channel `getChannelDifference` recovery on `updateChannelTooLong`. Do not create a second receive loop: `app.run()` owns the reader and dispatcher.
-
-`FILE_REFERENCE_EXPIRED` during a download triggers an automatic reference refresh and a single retry of the same request.
-
-## Takeout
-
-Any MTProto call accepts `takeout_id=` and is wrapped into `invokeWithTakeout` for you:
-
-```python
-t = await app.start_takeout(files=True)
-tid = t["result"]["id"]
-rules = await app.mt_req("account.getPrivacy", takeout_id=tid, key={"_": "inputPrivacyKeyStatusTimestamp"})
-await app.finish_takeout(tid, success=False)
-```
-
-`start_takeout` / `finish_takeout` are the only methods that never wrap themselves; everything else with `takeout_id` rides inside the takeout context.
-
-## Dynamic result handling
-
-Results are ordinary dictionaries/lists containing the constructor key `_`, scalar fields, nested constructors, vectors, and raw values when the schema cannot decode a node. Check the constructor before consuming a result and retain unknown fields for forward compatibility.
+This example closes an exploratory takeout without marking it successful; use `success=True` only after your intended export completes.
