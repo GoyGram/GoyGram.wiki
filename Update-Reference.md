@@ -194,3 +194,7 @@ async def event(update):
 | `updatesCombined` | `0x725b04c3` |
 | `updates` | `0x74ae4240` |
 | `updateShortSentMessage` | `0x9015e101` |
+
+## New in 2.0
+
+Secret-chat and call updates have dedicated handlers documented in [Secret chats](https://github.com/GoyGram/GoyGram/wiki/Secret-Chats) and [Voice, video and live streams](https://github.com/GoyGram/GoyGram/wiki/Voice-Video-and-Live-Streams).
