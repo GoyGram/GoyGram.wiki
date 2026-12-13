@@ -46,3 +46,16 @@ For Bot API `parse_mode="MarkdownV2"`, use `md_escape` for interpolated plain te
 | `rand_id()` | A helper for a random identifier. |
 
 For common media helpers, see [Files and media](https://github.com/GoyGram/GoyGram/wiki/Files-and-Media). They are client methods rather than formatting functions.
+
+## New in 2.0
+
+In 2.0 the HTML-to-entities parser is native. `chunk_text(text, size)` takes two arguments; use `split_html_text` for markup-aware splitting.
+
+```python
+from goygram.sugar import html_to_entities
+
+text, entities = html_to_entities("👋 <b>OK</b>")
+assert text == "👋 OK"
+assert entities[0]["offset"] == 3
+assert entities[0]["length"] == 2
+```
