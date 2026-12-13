@@ -1,20 +1,20 @@
 # Installation
 
-GoyGram 1.0.0 requires **CPython 3.13 or newer**. Create a virtual environment for your bot and use its Python for both installation and startup.
+GoyGram 2.0.0 requires **CPython 3.13 or newer**. Create a virtual environment for your bot and use its Python for both installation and startup.
 
 ```bash
 python3.13 -m venv .venv
 source .venv/bin/activate
-python -m pip install goygram==1.0.0
+python -m pip install goygram==2.0.0
 python -c "from importlib.metadata import version; print(version('goygram'))"
 ```
 
-On Windows, activate with `.\.venv\Scripts\Activate.ps1` in PowerShell, or use `.\.venv\Scripts\python.exe` directly. Use [the PyPI file list](https://pypi.org/project/goygram/1.0.0/#files) to check the available `cp313-abi3` wheels for your platform.
+On Windows, activate with `.\.venv\Scripts\Activate.ps1` in PowerShell, or use `.\.venv\Scripts\python.exe` directly. Use [the PyPI file list](https://pypi.org/project/goygram/2.0.0/#files) to check the available `cp313-abi3` wheels for your platform.
 
 ## Which install do I need?
 
 - **Bot API:** the standard install above. Create a token with [BotFather](https://t.me/BotFather).
-- **MTProto user account:** register a Telegram application at [my.telegram.org](https://my.telegram.org) for an API ID and hash. To add the optional richer login prompts and QR rendering, install `python -m pip install "goygram[login]==1.0.0"`.
+- **MTProto user account:** register a Telegram application at [my.telegram.org](https://my.telegram.org) for an API ID and hash. To add the optional richer login prompts and QR rendering, install `python -m pip install "goygram[login]==2.0.0"`.
 
 ## Termux
 
@@ -23,7 +23,7 @@ Use a Termux Python build that supports Android wheel tags:
 ```bash
 pkg update
 pkg install python-pip
-python -m pip install goygram==1.0.0
+python -m pip install goygram==2.0.0
 ```
 
 The release publishes Android API 24 wheels for ARM64 and x86-64. Dependency availability still depends on your environment.
@@ -33,7 +33,7 @@ The release publishes Android API 24 wheels for ARM64 and x86-64. Dependency ava
 If no release wheel matches your platform, use a Rust toolchain and a C compiler:
 
 ```bash
-git clone --branch v1.0.0 --depth 1 https://github.com/GoyGram/GoyGram.git
+git clone --branch v2.0.0 --depth 1 https://github.com/GoyGram/GoyGram.git
 cd GoyGram
 python -m pip install .
 ```
