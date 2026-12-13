@@ -30,7 +30,7 @@ By default the encryption key is derived from the machine ID. GoyGram warns on t
 
 ## Convert an older session before upgrading
 
-GoyGram 1.0.0 opens GGV3 vaults, not GGV1 or GGV2. Back up the original, and use GoyGram 0.8.42 in an isolated virtual environment if you need to convert an older GoyGram vault.
+GoyGram 2.0.0 opens GGV3 vaults, not GGV1 or GGV2. Back up the original, and use GoyGram 0.8.42 in an isolated virtual environment if you need to convert an older GoyGram vault.
 
 For an older encrypted vault, use the original machine and key configuration. If the old setup used a different session name from the filename, pass that exact value as `name=` to `Session.load`. Read the original and write a separate destination:
 
@@ -58,3 +58,7 @@ This creates a new file; it does not delete the source. Verify the converted vau
 GoyGram automatically detects a compatible third-party SQLite `<session_name>.session` in the working directory when the corresponding GoyGram vault is absent. Stop the other client, make a backup, and put a **copy** in a separate private working directory. Start GoyGram with the copied file's stem as `session_name`. On success it writes a GGV3 vault and attempts to overwrite and remove the imported SQLite copy and its sidecar files. Keep the original untouched and verify the new vault before relying on it. If the database is unsupported, keep it and sign in again.
 
 Read [Configuration and transports](https://github.com/GoyGram/GoyGram/wiki/Configuration-and-Transports) for session names, proxy settings, and schema caching.
+
+## New in 2.0
+
+The encrypted `.secret` sidecar belongs to the persistent session and is not included in its export string. See [Secret chats](https://github.com/GoyGram/GoyGram/wiki/Secret-Chats) for backup and migration.
