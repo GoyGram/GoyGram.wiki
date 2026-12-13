@@ -40,3 +40,9 @@
 - [[Errors, logging and troubleshooting|Errors-Logging-and-Troubleshooting]]
 - [[Upgrading GoyGram|Migration-and-Compatibility]]
 - [[FAQ]]
+
+## GoyGram 2.0
+
+- [[Native MTProto networking|Native-Networking]]
+- [[Secret chats|Secret-Chats]]
+- [[Voice, video and live streams|Voice-Video-and-Live-Streams]]
