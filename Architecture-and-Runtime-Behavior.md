@@ -17,7 +17,7 @@ This means new supported schema methods do not require a Python wrapper release,
 
 ## Schema and Rust extension
 
-The MTProto layer initializes TL schema data through the Rust extension and schema manager. Serialization uses the Rust extension when available. Schema data has bundled/bootstrap and remote-refresh paths; applications should not depend on internal schema-cache formats.
+The MTProto layer initializes TL schema data through the Rust extension and schema manager. The Rust extension is required for MTProto. It handles serialization and [native networking](https://github.com/GoyGram/GoyGram/wiki/Native-Networking), while Python owns the application dispatcher. Schema data has bundled/bootstrap and remote-refresh paths; applications should not depend on internal schema-cache formats.
 
 ## Data-center routing
 
