@@ -55,3 +55,7 @@ finally:
 ```
 
 This example closes an exploratory takeout without marking it successful; use `success=True` only after your intended export completes.
+
+## New in 2.0
+
+For actual voice or video calls, use the media API documented in [Voice, video and live streams](https://github.com/GoyGram/GoyGram/wiki/Voice-Video-and-Live-Streams). This page describes MTProto RPC methods.
