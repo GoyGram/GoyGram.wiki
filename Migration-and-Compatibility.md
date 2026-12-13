@@ -1,6 +1,13 @@
-# Upgrade to GoyGram 1.0.0
+# Upgrade to GoyGram 2.0.0
 
-GoyGram 1.0.0 is the first stable release. It still requires CPython 3.13 or newer. If this is a fresh install, follow [Installation](https://github.com/GoyGram/GoyGram/wiki/Installation).
+GoyGram 2.0.0 requires CPython 3.13 or newer. Start with [Installation](https://github.com/GoyGram/GoyGram/wiki/Installation) for a new project.
+
+## From 1.x to 2.0
+
+1. Install a wheel that includes the Rust extension, or build it from source. There is no Python-only MTProto engine. Bot API still uses aiohttp.
+2. Review [proxy settings](https://github.com/GoyGram/GoyGram/wiki/Native-Networking). The constructor takes `proxy=`; fake-TLS MTProxy secrets (`ee`) are not supported.
+3. Use `chunk_text(text, size)`: the unused third argument was removed. HTML conversion is native and keeps Telegram UTF-16 offsets.
+4. Back up your vault before migration. If you have secret-chat state, move the encrypted `.secret` sidecar and keep the same session name and key; session-string export does not include it.
 
 ## Before upgrading from 0.8.x
 
@@ -14,7 +21,7 @@ GoyGram 1.0.0 is the first stable release. It still requires CPython 3.13 or new
 Run this in the virtual environment that starts the application:
 
 ```bash
-python -m pip install --upgrade goygram==1.0.0
+python -m pip install --upgrade goygram==2.0.0
 python -c "from importlib.metadata import version; print(version('goygram'))"
 ```
 
@@ -22,4 +29,4 @@ Run your tests and try the paths your application uses: auth with a copy of the 
 
 ## How to read future versions
 
-GoyGram uses [EffVer](https://effver.org/): **Macro** means plan a migration, **Meso** means expect a small change, and **Micro** means no code or configuration changes are expected. Check the [versioning policy](https://github.com/GoyGram/GoyGram/blob/v1.0.0/VERSIONING.md), [changelog](https://github.com/GoyGram/GoyGram/blob/main/CHANGELOG.md), or [1.0.0 release notes](https://github.com/GoyGram/GoyGram/releases/tag/v1.0.0).
+GoyGram uses [EffVer](https://effver.org/): **Macro** means plan a migration, **Meso** means expect a small change, and **Micro** means no code or configuration changes are expected. Check the [versioning policy](https://github.com/GoyGram/GoyGram/blob/v2.0.0/VERSIONING.md), [changelog](https://github.com/GoyGram/GoyGram/blob/main/CHANGELOG.md), or [2.0.0 release notes](https://github.com/GoyGram/GoyGram/releases/tag/v2.0.0).
