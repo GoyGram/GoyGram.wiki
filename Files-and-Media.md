@@ -42,3 +42,7 @@ await app.copy_msg(msg.chat_id, msg.id, to=destination_chat, via="api")
 ```
 
 See [Sugar API helpers](https://github.com/GoyGram/GoyGram/wiki/Sugar-API) for albums and other media types, and [MTProto calls](https://github.com/GoyGram/GoyGram/wiki/MTProto-Calls) if you need a raw media constructor.
+
+## New in 2.0
+
+For parallel transfers see [Native networking](https://github.com/GoyGram/GoyGram/wiki/Native-Networking). Encrypted files in a secret chat use the separate [secret-chat API](https://github.com/GoyGram/GoyGram/wiki/Secret-Chats).
